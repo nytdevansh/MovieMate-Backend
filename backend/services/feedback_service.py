@@ -21,7 +21,7 @@ import re
 import secrets
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
@@ -62,6 +62,7 @@ class SessionMemory:
     titles: dict[str, TitleMemory] = field(default_factory=dict)
     contexts: dict[str, ContextMemory] = field(default_factory=dict)
     updated_at: float = field(default_factory=time.time)
+    last_positive: str | None = None
 
 
 class FeedbackService:
@@ -90,6 +91,7 @@ class FeedbackService:
         )
         self.max_sessions = int(getattr(config, "PERSONALIZATION_MAX_SESSIONS", 5000))
         self._sessions: dict[str, SessionMemory] = {}
+        self._events: Counter[str] = Counter()
         self._lock = threading.Lock()
 
     # --------------------------------------------------------------- sessions
@@ -250,9 +252,11 @@ class FeedbackService:
                 + self.learning_rate * reward,
                 6,
             )
+            self._events[event] += 1
             memory.updates += 1
             if reward > 0:
                 memory.positive += 1
+                state.last_positive = parsed.public
             elif reward < 0:
                 memory.negative += 1
 
@@ -272,6 +276,30 @@ class FeedbackService:
             "reward": reward,
             "personalization": "session_only",
         }
+
+    # ----------------------------------------------------------------- reading
+    def last_liked(self, session_id: str) -> str | None:
+        """The most recently seen title this session currently rates positively."""
+        with self._lock:
+            state = self._sessions.get(session_id)
+            if state is None:
+                return None
+            liked = [key for key, memory in state.titles.items() if memory.q_value > 0]
+            return state.last_positive if state.last_positive in liked else None
+
+    def stats(self, limit: int = 10) -> dict[str, Any]:
+        """Aggregate activity across sessions; no session identifiers leave."""
+        with self._lock:
+            positive: Counter[str] = Counter()
+            for state in self._sessions.values():
+                for content_id, memory in state.titles.items():
+                    if memory.positive:
+                        positive[content_id] += memory.positive
+            return {
+                "sessions": len(self._sessions),
+                "events": {event: self._events[event] for event in EVENT_REWARDS},
+                "top_titles": positive.most_common(limit),
+            }
 
     @staticmethod
     def _contexts(record: Mapping[str, Any] | None) -> list[str]:

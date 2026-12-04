@@ -128,6 +128,15 @@ class MovieRepository:
         )
         return records[:limit]
 
+    def top_rated(self, limit: int, min_votes: int) -> list[dict[str, Any]]:
+        """Best rated titles with enough votes for the rating to mean something."""
+        records = [
+            record for record in self.records
+            if self._number(record.get("vote_count")) >= min_votes
+        ]
+        records.sort(key=self._sort_key("rating_desc"))
+        return records[:limit]
+
     def _build_filter_options(self) -> dict[str, Any]:
         genres: dict[str, str] = {}
         languages: dict[str, str] = {}

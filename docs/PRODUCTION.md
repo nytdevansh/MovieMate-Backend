@@ -70,7 +70,7 @@ server {
 }
 ```
 
-All paths — `/`, `/api`, `/js`, `/media`, `/frontend`, `/title`, `/admin.html` and `/tvshow` — must reach the same origin; the preserved Frontend pages use relative URLs by default.
+All paths — `/`, `/api`, `/css`, `/js`, `/media`, `/title` and `/admin.html` — must reach the same origin.
 
 ## 5. Health checks and degraded mode
 

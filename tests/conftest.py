@@ -104,7 +104,6 @@ def app_config(
         "MODEL_DIR": tiny_model,
         "POSTER_DIRS": [poster_dirs[0]],
         "BACKDROP_DIRS": [poster_dirs[1]],
-        "WEB_DIR": PROJECT_ROOT / "web",
         "ALLOW_REMOTE_POSTERS": True,
         "AUTO_DOWNLOAD_POSTERS": False,
         "REQUIRE_MODEL_AT_STARTUP": True,

@@ -11,7 +11,7 @@ MovieMate has four independently understandable parts plus supporting scripts:
 | Dataset builders | `Frontend/movie_dataset_builder/` | Original movie collector (untouched) plus new TV collector and combined-CSV merger |
 | Shared ML core | `ml/` | Validation, cleaning, content IDs, feature construction, training, artifact I/O, retrieval; **no Flask imports** |
 | API/application | `backend/` | Flask app factory, configuration, services, blueprints, validation, errors, static/media delivery, watch links |
-| UI | `web/` plus preserved `Frontend/` | Original HTML/CSS/images enhanced only at response time; no generated SPA |
+| UI | `Frontend/` | Plain HTML/CSS/JS filled entirely from the REST API |
 | Tooling | `training/`, `scripts/`, `tests/` | Train locally/Kaggle, bundle/install models, sync posters, automated tests |
 
 ```mermaid
@@ -31,9 +31,7 @@ flowchart LR
   MoviePosters --> Flask
   TVPosters --> Flask
   Flask --> API[REST JSON + /media images]
-  API --> NewUI[web/index.html]
-  API --> Enhance[frontend-enhance.js]
-  Enhance --> OriginalUI[Frontend/dashboard.html response]
+  API --> UI[Frontend pages and scripts]
 ```
 
 The same `ml.trainer.train_model()` function is called by `training/train_local.py` and `training/train_kaggle.py`. Local and Kaggle runs therefore differ only in *where* input and output live, not in preprocessing or model logic.
@@ -50,7 +48,7 @@ The same `ml.trainer.train_model()` function is called by `training/train_local.
 3. Services are stored on `app.extensions`; blueprints read them via `current_app.extensions`. No dataset or artifact is read during a request.
 4. Each route validates query parameters (`backend/utils/validators.py`), calls a service, and returns the uniform envelope from `backend/utils/responses.py`.
 5. Errors are converted by `register_error_handlers()` into JSON with a stable `error.code`; unexpected exceptions are logged server-side and never returned with stack traces or filesystem paths.
-6. Flask serves only the original UI: `/`, `/frontend/*`, `/dashboard.html`, `/title/*`, `/admin*.html`, `/style.css`, `/script.js`, `/tvshow/*` and `/media/*`, plus `/js/ui-polish.js` and `/js/frontend-enhance.js`. `/app` is removed. One origin means no CORS configuration. Protected Frontend files are read and enhanced only in the HTTP response; the files on disk stay byte-for-byte unchanged.
+6. Flask serves an explicit allowlist from `Frontend/`: three pages, `css/`, `js/` and two logos, plus `/title/<id>` and `/media/*`. One origin means no CORS configuration.
 
 Startup behaviour is controlled by `REQUIRE_MODEL_AT_STARTUP`:
 
@@ -164,11 +162,13 @@ Blueprints under `backend/routes/`:
 
 All API responses use `{ success, data, meta, error }`. Validation rejects unknown query keys, out-of-range numbers, invalid choices, non-finite values, and control characters. See [`API.md`](API.md) for every parameter and payload shape.
 
-## 9. Frontend design (`web/` and preserved `Frontend/`)
+## 9. Frontend design
 
-There is no generated single-page app or build step. `web/js/ui-polish.js` is injected into every served Frontend HTML response. It adds a skip link, visible `:focus-visible` rings, reduced-motion handling, semantic labels, responsive sign-in layout, 44 px minimum hit targets and 11 px minimum small text. These are response-time changes; the original files remain byte-for-byte unchanged.
+`Frontend/` is a plain HTML/CSS/JS app with no build step and no third-party scripts. Every title on screen comes from the REST API.
 
-`frontend-enhance.js` is injected only into `dashboard.html`. It maps static poster filenames to real content IDs, fills empty Movies/TV/Trending/Search/My List/Shuffle sections from the REST API, builds keyboard-accessible cards, and renders a labelled modal detail overlay with streaming/cinema links and personalised recommendations. A × control on suggested titles sends `dismiss` feedback; opening a title sends `open`; My List changes send `save`/`remove`. Loading states use `role="status"` and optional skeletons; focus is moved into the dialog on open and restored on close. Flask serves only safe asset extensions from `Frontend/`.
+- `index.html` + `js/signin.js`: enter an email to label this browser (`/api/session`, signed cookie). This is a convenience profile, **not authentication**.
+- `dashboard.html` + `js/app.js`: home rows from `/api/home`, search, movies, series, trending, My List (browser `localStorage`), shuffle, and a detail overlay with watch links and recommendations. `/title/<content_id>` deep-links to a title.
+- `admin.html` + `js/admin.js`: public, read-only insights (catalogue counts, top genres, anonymous activity since the last restart, catalogue browser).
 
 ## 10. Extensibility points
 
@@ -180,18 +180,18 @@ There is no generated single-page app or build step. `web/js/ui-polish.js` is in
 
 ## 11. Testing strategy
 
-`tests/` (41 pytest cases) covers:
+`tests/` covers:
 
 - schema validation, duplicate/invalid ID handling, list normalisation, invalid numeric/date values;
 - per-field weighting, sparse shape, cosine scores, and training→artifact round trips;
 - recommendation limits, exclusions, deterministic ordering, unknown IDs;
 - poster validation, local/remote/fallback precedence, unsafe-path rejection;
 - Flask endpoints via `app.test_client()`, including pagination, filters, search, 400/404/422 envelopes, and degraded model mode;
-- a static check that frontend fetch paths are relative to `API_BASE` (prevents duplicated `/api/api/...` URLs);
+- a source check that frontend fetch paths are relative to `API_BASE` (prevents duplicated `/api/api/...` URLs);
 - cache headers: frontend assets revalidate on deploy while `/media/*` stays cacheable;
-- mixed movie/TV IDs, cross-media recommendations, generic title/watch routes, Frontend injection and safe asset denial;
+- mixed movie/TV IDs, cross-media recommendations, generic title/watch routes and safe asset denial;
 - repeat-penalty rotation, timer expiry, bounded Q-value updates, session ID validation and feedback endpoint validation;
-- response-time UI polish injection on every preserved page and the feedback path in the dashboard script.
+- first-party-only page assets, the sign-in profile, home rows and insight figures.
 
 `tests/conftest.py` builds a tiny synthetic dataset and trains a small artifact set in a temporary directory so tests never depend on the 5,000-row production dataset or network access. Run with `python -m pytest`.
 

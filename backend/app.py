@@ -3,21 +3,21 @@ from __future__ import annotations
 
 import logging
 import os
-import re
-from pathlib import Path
 from typing import Any
 
-from flask import Flask, Response, abort, request, send_from_directory
-from werkzeug.exceptions import NotFound
+from flask import Flask, Response, abort, redirect, request, send_from_directory
 
 from backend.config import Config
 from backend.models.model_loader import load_model_state
 from backend.routes import (
+    admin,
     feedback,
     filters,
     health,
+    home,
     movies,
     posters,
+    profile,
     recommendations,
     search,
     titles,
@@ -32,23 +32,10 @@ from ml.ids import parse_content_id
 
 logger = logging.getLogger(__name__)
 
-# Existing Frontend/ files are treated as immutable user work. Only these HTML
-# entry points are served, and the enhancement is injected into the response.
-FRONTEND_HTML_FILES = frozenset({
-    "index.html",
-    "dashboard.html",
-    "adminlogin.html",
-    "admin.html",
-    "streaming_platform_admin_dashboard.html",
-})
-FRONTEND_ASSET_SUFFIXES = frozenset({
-    ".css", ".js", ".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg", ".ico",
-})
-# The admin page references an image that was never committed. Keep the HTML
-# untouched and serve the existing logo under that name instead of a 404.
-FRONTEND_ASSET_ALIASES = {
-    "Movie-removebg-preview-2-2.png": "logo2.png",
-}
+FRONTEND_PAGES = frozenset({"index.html", "dashboard.html", "admin.html"})
+FRONTEND_LOGOS = frozenset({"logo.png", "logo2.png"})
+# Bookmarks to pages that no longer exist.
+RETIRED_PAGES = frozenset({"adminlogin.html", "streaming_platform_admin_dashboard.html"})
 
 
 def create_app(config: Config | None = None) -> Flask:
@@ -64,6 +51,9 @@ def create_app(config: Config | None = None) -> Flask:
         # Frontend assets must revalidate so deployments are not stale for an
         # hour; only /media/* uses the long MEDIA_CACHE_MAX_AGE explicitly.
         SEND_FILE_MAX_AGE_DEFAULT=0,
+        SESSION_COOKIE_NAME="mm_profile",
+        SESSION_COOKIE_SAMESITE="Lax",
+        SESSION_COOKIE_SECURE=config.ENV_NAME == "production",
         JSON_SORT_KEYS=config.JSON_SORT_KEYS,
     )
     register_error_handlers(app)
@@ -93,96 +83,41 @@ def create_app(config: Config | None = None) -> Flask:
         filters.bp,
         posters.bp,
         titles.bp,
+        home.bp,
+        admin.bp,
+        profile.bp,
     ):
         app.register_blueprint(blueprint)
 
+    # ------------------------------------------------------------ Frontend UI
+    def page(filename: str) -> Response:
+        response = send_from_directory(config.FRONTEND_DIR, filename)
+        response.headers["Cache-Control"] = "no-store, max-age=0"
+        return response
+
     @app.get("/")
     def frontend_index():
-        return serve_frontend_html("index.html")
+        return page("index.html")
 
-    @app.get("/js/<path:filename>")
-    def frontend_js(filename: str):
-        return send_from_directory(config.WEB_DIR / "js", filename, max_age=0)
-
-    # ------------------------------------------------------------ Frontend UI
-    def serve_frontend_html(filename: str, initial_title: str | None = None) -> Response:
-        if filename not in FRONTEND_HTML_FILES:
-            abort(404)
-        path = config.FRONTEND_DIR / filename
-        try:
-            source = path.read_text(encoding="utf-8")
-        except OSError as exc:
-            raise NotFound(f"Frontend page not found: {filename}") from exc
-
-        # Relative image/src URLs in the original HTML assume the site root.
-        # A <base> tag keeps them working when the page is served from
-        # /title/<id> or /frontend/... without editing the protected files.
-        source = re.sub(
-            r"(<head\b[^>]*>)", r'\1\n<base href="/">', source, count=1, flags=re.IGNORECASE
-        )
-
-        scripts = ['<script src="/js/ui-polish.js"></script>']
-        if filename == "dashboard.html":
-            config_json = {
-                "apiBaseUrl": "/api",
-                "enhancedPage": True,
-                "initialTitle": initial_title,
-                "watchRegion": config.WATCH_REGION,
-            }
-            import json
-
-            scripts.insert(
-                0,
-                "<script>window.MOVIEMATE_FRONTEND_CONFIG="
-                + json.dumps(config_json, ensure_ascii=False).replace("<", "\\u003c")
-                + ";</script>",
-            )
-            scripts.append('<script src="/js/frontend-enhance.js"></script>')
-        source = source.replace(
-            "</body>", "\n".join(scripts) + "\n</body>", 1
-        )
-        return Response(source, mimetype="text/html", headers={
-            "Cache-Control": "no-store, max-age=0",
-        })
-
-    @app.get("/frontend/")
-    def frontend_root():
-        return serve_frontend_html("index.html")
-
-    @app.get("/frontend/<path:filename>")
     @app.get("/title/<content_id>")
-    @app.get("/frontend/title/<content_id>")
-    def frontend_page(filename: str | None = None, content_id: str | None = None):
-        if content_id is not None:
-            if parse_content_id(content_id) is None:
-                abort(404)
-            return serve_frontend_html("dashboard.html", initial_title=content_id)
-        if filename in FRONTEND_HTML_FILES:
-            return serve_frontend_html(filename)
-        return serve_frontend_asset(filename or "")
-
-    def serve_frontend_asset(filename: str):
-        """Serve only safe Frontend assets; never expose .env, CSV or .git data."""
-        actual = FRONTEND_ASSET_ALIASES.get(filename, filename)
-        relative = Path(actual)
-        if (
-            not actual
-            or relative.is_absolute()
-            or ".." in relative.parts
-            or any(part.startswith(".") for part in relative.parts)
-            or relative.suffix.lower() not in FRONTEND_ASSET_SUFFIXES
-            or relative.suffix.lower() == ".html"
-        ):
+    def title_page(content_id: str):
+        if parse_content_id(content_id) is None:
             abort(404)
-        if not (config.FRONTEND_DIR / relative).is_file():
-            abort(404)
-        return send_from_directory(config.FRONTEND_DIR, actual, max_age=0)
+        return page("dashboard.html")
 
-    @app.get("/<path:filename>")
-    def frontend_root_asset(filename: str):
-        if filename in FRONTEND_HTML_FILES:
-            return serve_frontend_html(filename)
-        return serve_frontend_asset(filename)
+    @app.get("/<any(css, js):folder>/<path:filename>")
+    def frontend_asset(folder: str, filename: str):
+        return send_from_directory(config.FRONTEND_DIR / folder, filename, max_age=0)
+
+    @app.get("/<filename>")
+    def frontend_file(filename: str):
+        if filename in FRONTEND_PAGES:
+            return page(filename)
+        if filename in RETIRED_PAGES:
+            return redirect("/admin.html")
+        if filename in FRONTEND_LOGOS:
+            return send_from_directory(config.FRONTEND_DIR, filename, max_age=0)
+        abort(404)
 
     @app.before_request
     def cors_preflight():

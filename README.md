@@ -2,7 +2,7 @@
 
 A production-conscious, content-based recommendation platform for movies **and TV series**. It uses the TMDB datasets produced by your existing builder plus a new TV-series builder, trains a sparse TF-IDF + cosine-similarity retriever locally **or on Kaggle**, serves it through a modular Flask REST API, and displays real posters, live streaming links, cinema links and model recommendations in vanilla HTML/CSS/JS. A session-scoped time penalty fades repeated suggestions, and a tiny contextual bandit learns from opens, saves and hides so recommendations gradually fit the person browsing.
 
-The original 5,000-movie CSV, every existing poster/card and all protected `Frontend/` HTML, CSS and image files are preserved. Only your original UI is served: the sign-in page owns `/`, the Netflix-style dashboard is at `/dashboard.html`, and the admin pages remain at their original filenames. The generated `/app` UI has been removed; its runtime enhancement script still powers the original dashboard's detail pages.
+The web app in `Frontend/` is integrated with the API: the sign-in page is at `/`, browsing at `/dashboard.html` and insights at `/admin.html`.
 
 ---
 
@@ -10,8 +10,8 @@ The original 5,000-movie CSV, every existing poster/card and all protected `Fron
 
 ```
 movie_recommendation/                  <- workspace root
-├── Frontend/                          # PRESERVED: existing git repo, UI and image files
-│   ├── index.html dashboard.html ...  # byte-for-byte unchanged user work
+├── Frontend/                          # web app served by Flask
+│   ├── index.html dashboard.html admin.html  css/  js/  logos
 │   └── movie_dataset_builder/
 │       ├── build_dataset.py           # unchanged TMDB movie collection pipeline
 │       ├── build_webseries_dataset.py # new TMDB TV + combined catalogue builder
@@ -23,7 +23,7 @@ movie_recommendation/                  <- workspace root
 │           └── tv_posters/tv-<id>.jpg # TV posters
 ├── backend/                           # Flask REST API (app factory + blueprints)
 │   ├── app.py  config.py
-│   ├── routes/    health, movies, search, recommendations, feedback, filters, posters, titles
+│   ├── routes/    health, home, movies, search, recommendations, feedback, filters, posters, titles, profile, admin
 │   ├── services/  movie_service, recommendation_service, feedback_service, poster_service, watch_service
 │   ├── models/    model_loader
 │   └── utils/     validators, responses, errors
@@ -38,13 +38,12 @@ movie_recommendation/                  <- workspace root
 │   └── evaluate.py      dataset profile + manual top-5/top-10 inspection
 ├── training/                          # train_local.py, train_kaggle.py, kaggle_train.ipynb
 ├── scripts/                           # Kaggle bundle, model install, poster sync, report
-├── web/js/frontend-enhance.js         # runtime enhancement for the preserved dashboard
 ├── assets/fallback/poster.svg         # committed fallback image
 ├── assets/posters/ , assets/backdrops/  # optional local image storage (gitignored)
 ├── data/all_titles.csv                # compact catalogue committed for deployment
 ├── model/                             # six committed deployable artifacts
 ├── reports/generated/                 # generated inspection report
-├── tests/                             # 41 automated tests
+├── tests/                             # automated tests
 ├── docs/                              # ARCHITECTURE.md, API.md, PRODUCTION.md
 ├── requirements.txt  requirements-dev.txt
 ├── .env.example  .gitignore  pytest.ini
@@ -68,8 +67,8 @@ TMDB API -> build_dataset.py        -> movies_2023_2026.csv + posters/<id>.jpg
      Flask startup: load once, validate, build catalogue -> REST JSON
                                       |
                               /                              \
-       REST JSON API                          web/js/frontend-enhance.js
-       (all clients)                           (preserved Frontend UI + detail pages)
+       REST JSON API                          Frontend/ (HTML, CSS, JS)
+       (all clients)                           (browsing, details, insights)
 ```
 
 Design decisions:
@@ -79,8 +78,8 @@ Design decisions:
 - **Posters are presentation, not ML features.** The baseline uses only the six textual fields. Poster lookup is a separate service; image embeddings can be added later without changing the API contract.
 - **Honest availability links.** Watch providers come from TMDB/JustWatch; cinema links open real ticketing searches (BookMyShow, Fandango, Google). TMDB does not provide live showtimes, so the UI says so instead of inventing seat availability.
 - **Personalisation stays honest.** The sparse cosine score still leads. Recently shown titles receive an exponential, time-bounded penalty, and anonymous open/save/hide signals update title and genre Q-values through an epsilon-greedy contextual bandit. No relevance labels are invented.
-- **Protected Frontend work.** `Frontend/*.html`, CSS and images are served unchanged from disk. Response-time injections add `ui-polish.js` to every page and `frontend-enhance.js` plus config to the dashboard; files are never edited.
-- **Single origin.** Flask serves the original UI, the APIs and `/media/*` images, so no CORS or framework is needed.
+- **No static content.** Pages ship empty and are filled from the API.
+- **Single origin.** Flask serves the web app, the APIs and `/media/*` images, so no CORS or framework is needed.
 
 Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
@@ -95,7 +94,7 @@ Full detail: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 | ML | scikit-learn `TfidfVectorizer`, cosine similarity via sparse dot product, joblib serialization |
 | Ranking | Time-decayed repetition penalty + session-scoped epsilon-greedy contextual bandit |
 | Frontend | Pure HTML5, CSS3, vanilla JavaScript (ES2020), Fetch API |
-| Tests | pytest (41 tests) |
+| Tests | pytest |
 | Training | Identical `ml/` code locally and in Kaggle; `/kaggle/input` → `/kaggle/working` |
 | Optional ops | gunicorn + reverse proxy for production (no extra Python packages required by the app) |
 
@@ -254,21 +253,13 @@ python run.py                                          # http://127.0.0.1:5000
 
 ---
 
-## I. Frontend setup
+## I. Frontend
 
-There is no build step. Flask serves the original files directly: `/`, `/index.html`, `/dashboard.html`, `/adminlogin.html`, `/admin.html`, `/streaming_platform_admin_dashboard.html`, `/style.css`, `/script.js`, images under `/tvshow/` and `/js/frontend-enhance.js`.
+`Frontend/` is a plain HTML/CSS/JS app with no build step and no third-party scripts. Every title on screen comes from the REST API.
 
-Your original UI owns `/` (also `/index.html` and `/frontend/`), with the dashboard at `/dashboard.html`. Its files are not changed: Flask injects `ui-polish.js` on every page, and a config script plus `frontend-enhance.js` on the dashboard. `/app` and `/app/` now return `404`. The dashboard script keeps all existing cards/images, fills empty Movies, TV Shows, Trending, My List, Shuffle and Search sections from the API, binds every card to a detail page, and renders watch/cinema links plus model recommendations in an overlay. The × on a suggested title sends a negative learning signal; opening a title and adding/removing it from My List send positive/negative signals. My List uses browser `localStorage`; learning uses an anonymous, HttpOnly cookie and in-memory state. Safe Frontend assets (`css`, `js`, images) are served from any path; `.env`, hidden files, CSV/JSON data and traversal attempts return `404`. `/title/<content_id>` opens the dashboard directly on a title (e.g. `/title/tv-60574`).
-
-If the API is hosted separately, set this before loading `frontend-enhance.js` (Flask normally injects it automatically):
-
-```html
-<script>window.MOVIEMATE_FRONTEND_CONFIG = { apiBaseUrl: "https://your-api.example.com/api", watchRegion: "IN" };</script>
-```
-
-`web/js/frontend-enhance.js` fills empty dashboard sections, binds cards to detail pages and renders streaming/cinema links plus personalised model recommendations from the API. `web/js/ui-polish.js` adds skip links, focus states, reduced-motion support and small target-size fixes without editing the original files. Nothing is hardcoded in the data layer.
-
-> The filesystem is case-insensitive on macOS, so the enhancement script lives in `web/` — never `frontend/` — to avoid colliding with your existing `Frontend/` directory.
+- `index.html` + `js/signin.js`: enter an email to label this browser (`/api/session`, signed cookie). This is a convenience profile, **not authentication**.
+- `dashboard.html` + `js/app.js`: home rows from `/api/home`, search, movies, series, trending, My List (browser `localStorage`), shuffle, and a detail overlay with watch links and recommendations. `/title/<content_id>` deep-links to a title.
+- `admin.html` + `js/admin.js`: public, read-only insights (catalogue counts, top genres, anonymous activity since the last restart, catalogue browser).
 
 ---
 
@@ -285,8 +276,9 @@ python run.py
 
 Open:
 
-- Original UI (root): <http://127.0.0.1:5000/>
-- Enhanced dashboard: <http://127.0.0.1:5000/dashboard.html>
+- Sign in: <http://127.0.0.1:5000/>
+- Insights: <http://127.0.0.1:5000/admin.html>
+- Dashboard: <http://127.0.0.1:5000/dashboard.html>
 - Direct title detail page: <http://127.0.0.1:5000/title/tv-60574>
 - Health: <http://127.0.0.1:5000/api/health>
 - Example recommendations: <http://127.0.0.1:5000/api/titles/movie-872585/recommendations?limit=10>
@@ -294,7 +286,7 @@ Open:
 Run the tests at any time:
 
 ```bash
-python -m pytest          # 41 passed
+python -m pytest
 ```
 
 ---
@@ -444,12 +436,10 @@ The TMDB token is read from `Frontend/movie_dataset_builder/.env` (or the enviro
 ### Live Render deployment
 
 - App: <https://moviemate-3rui.onrender.com>
-- Backend source: <https://github.com/nytdevansh/MovieMate-Backend>
-- Frontend source: <https://github.com/nytdevansh/MovieMate>
+- Source: <https://github.com/nytdevansh/MovieMate-Backend>
 - Render service: `moviemate` (Web Service, Python, free plan, health check `/api/health`)
 
-The single Render Web Service serves the original `Frontend/` pages, the injected
-UI enhancement scripts, `/api/*` and `/media/*` from one origin, so no CORS or
+The single Render Web Service serves the `Frontend/` web app, `/api/*` and `/media/*` from one origin, so no CORS or
 cross-origin poster rewriting is needed. TMDB posters and backdrops are emitted
 as `/media/remote?url=...` and fetched server-side from the allow-listed TMDB
 host, so the images also load on browser networks that block `image.tmdb.org`
@@ -474,7 +464,7 @@ export WATCH_REGION=IN
 gunicorn --workers 2 --threads 4 --timeout 120 --bind 0.0.0.0:8000 wsgi:app
 ```
 
-- Serve behind nginx/Caddy with TLS; proxy `/`, `/api`, `/css`, `/js`, `/media`, `/frontend` and `/title` to gunicorn.
+- Serve behind nginx/Caddy with TLS; proxy `/`, `/api`, `/css`, `/js`, `/media` and `/title` to gunicorn.
 - Each worker loads the dataset and sparse model once (memory: roughly the artifact size plus catalogue); 2 workers are plenty for this read-only workload.
 - `Cache-Control` and conditional ETags are set on `/media/*`; put a CDN in front if traffic is high.
 - Set `ALLOW_REMOTE_POSTERS` and `REMOTE_IMAGE_HOSTS` intentionally; keep `AUTO_DOWNLOAD_POSTERS=false` in production and populate images offline with `scripts/sync_posters.py`.
@@ -486,7 +476,7 @@ See [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for a deployment checklist.
 
 ## O. TMDB attribution and image/data licensing
 
-- This product uses the TMDB API but is not endorsed or certified by TMDB. The TMDB logo and this notice appear in the frontend footer and must be retained.
+- This product uses the TMDB API but is not endorsed or certified by TMDB. Keep this notice.
 - Watch-provider data is powered by **JustWatch**; keep the credit and check its current attribution requirements.
 - TMDB images are copyrighted by their respective owners. Downloading a poster for local display does **not** grant redistribution rights. Review TMDB's current API terms before commercial use or bundling images with a distributed artifact.
 - The model artifacts contain textual metadata derived from TMDB (titles, cast names, overviews); treat them under the same terms. Do not expose the TMDB bearer token in logs, artifacts, frontend code or error messages.
@@ -496,9 +486,8 @@ See [`docs/PRODUCTION.md`](docs/PRODUCTION.md) for a deployment checklist.
 ## Verification results (real, from this repository)
 
 - Local training on 6,000 titles (5,000 movies + 1,000 TV series): **3.2 s**, vocabulary **62,219**, sparse matrix **6,000 × 373,314**, **509,569** non-zero values, artifact bundle **~13.4 MB**.
-- `python -m pytest`: **46 passed**.
-- Live Flask smoke checks: every remaining page (`/`, `/index.html`, `/adminlogin.html`, `/admin.html`, `/streaming_platform_admin_dashboard.html`, `/dashboard.html`, `/title/<id>`), protected Frontend images/CSS/JS, `/media/posters/tv-<id>.jpg`, `/media/fallback/poster.svg`, all REST endpoints (200), invalid parameters (400), unknown IDs (404), removed `/app` (404), and `/.env` (404).
-- Browser check: preserved dashboard cards stay intact while API-backed sections load; clicking any card opens the keyboard-accessible detail overlay with real streaming providers, cinema-search links and personalised model recommendations. Repeating a request lowers previously shown titles, and the × action, opens and My List changes feed the session bandit. The sign-in pages gain labels, larger targets and skip links through `ui-polish.js` without editing their files. TV detail pages correctly say cinema showtimes are not applicable, and a `<base href="/">` injection keeps all original relative images working from `/title/<id>`. Frontend assets use `Cache-Control: no-cache, max-age=0` so deployments are visible immediately, while `/media/*` uses `public, max-age=3600`.
+- `python -m pytest`: **48 passed**.
+- Local browser check: sign-in, home rows, title details, search, movies, series, trending, My List and insights all loaded from the API with no console errors.
 - Manual inspection examples and missing-data percentages: [`reports/generated/evaluation_report.md`](reports/generated/evaluation_report.md).
 - No accuracy claim is made: with no relevance labels or interaction data, Precision@K/Recall@K/NDCG@K cannot be meaningfully established.
 

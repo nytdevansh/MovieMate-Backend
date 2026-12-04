@@ -79,7 +79,6 @@ class Config:
         self.FALLBACK_POSTER_URL = os.getenv(
             "FALLBACK_POSTER_URL", "/media/fallback/poster.svg"
         )
-        self.WEB_DIR = PROJECT_ROOT / "web"
         self.FRONTEND_DIR = PROJECT_ROOT / "Frontend"
         self.ASSETS_DIR = PROJECT_ROOT / "assets"
 

@@ -1,15 +1,9 @@
-/* Runtime enhancement for the existing Frontend/dashboard.html UI.
- *
- * The protected HTML/CSS/images are never edited: this file adds data, detail
- * pages, streaming links, cinema links and model recommendations at runtime.
- */
+/* MovieMate dashboard: every title on screen comes from the REST API. */
 (function () {
   "use strict";
 
-  var config = window.MOVIEMATE_FRONTEND_CONFIG || {};
-  var API_BASE = config.apiBaseUrl || "/api";
+  var API_BASE = "/api";
   var FALLBACK_POSTER = "/media/fallback/poster.svg";
-  var REGION = (config.watchRegion || "IN").toUpperCase();
   var PAGE_SIZE = 60;
 
   var state = {
@@ -22,16 +16,6 @@
     activeTitle: null,
     lastFocus: null,
     myList: readList()
-  };
-
-  var STATIC_ID_MAP = {
-    "781732.jpg": "movie-781732",
-    "835017.jpg": "movie-835017",
-    "857570.jpg": "movie-857570",
-    "875188.jpg": "movie-875188",
-    "904759.jpg": "movie-904759",
-    "960469.jpg": "movie-960469",
-    "peakyblinders.jpg": "tv-60574"
   };
 
   /* ------------------------------------------------------------- utilities */
@@ -222,69 +206,7 @@
   }
 
   /* --------------------------------------------------------------- overlays */
-  function injectStyles() {
-    if (document.getElementById("mm-enhance-style")) return;
-    var style = document.createElement("style");
-    style.id = "mm-enhance-style";
-    style.textContent = [
-      ".mm-card{position:relative;cursor:pointer;overflow:hidden;text-align:left;color:#fff;height:auto;min-height:256px;padding:0;display:block;border-radius:10px;transition:transform .15s ease,border-color .15s ease}",
-      ".mm-card:focus-visible{outline:3px solid #ff8a65;outline-offset:2px}",
-      ".mm-card:hover{border-color:#555;transform:translateY(-2px)}",
-      ".mm-card img{width:100%;height:196px;object-fit:cover;display:block;background:#202020}",
-      ".mm-card-title,.mm-card-meta{display:block;padding:7px 12px 0;font-size:13px;line-height:1.3}",
-      ".mm-card-meta{color:#b8b8b8;font-size:12px;padding-top:4px;padding-bottom:12px}",
-      ".mm-add,.mm-hide{position:absolute;top:8px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(255,255,255,.7);background:rgba(0,0,0,.78);color:#fff;font-size:22px;line-height:1;cursor:pointer;z-index:3;display:grid;place-items:center}",
-      ".mm-add{right:8px}",
-      ".mm-hide{left:8px;opacity:0;transition:opacity .15s ease}",
-      ".mm-card:hover .mm-hide,.mm-card:focus-within .mm-hide{opacity:1}",
-      ".mm-add:hover,.mm-hide:hover{background:#e50914;border-color:#e50914}",
-      "@media (hover:none){.mm-hide{opacity:1}}",
-      ".mm-section-heading{display:flex;align-items:baseline;gap:12px;margin:22px 0 10px}",
-      ".mm-section-heading h2{font-size:1.25rem}",
-      ".mm-hint,.mm-message{color:#aaa;font-size:13px}",
-      ".mm-message{margin:10px 0 18px}",
-      ".mm-actions{margin:16px 0 8px;display:flex;flex-wrap:wrap;gap:10px}",
-      ".mm-action{min-height:44px;padding:10px 18px;border:1px solid #555;background:#1c1c1c;color:#fff;border-radius:10px;cursor:pointer;font:inherit;font-size:14px}",
-      ".mm-action:hover{background:#e50914;border-color:#e50914}",
-      ".mm-detail{position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,.88);overflow:auto;display:none}",
-      ".mm-detail.open{display:block}",
-      ".mm-detail-panel{max-width:1100px;margin:32px auto;background:#0f0f0f;border:1px solid #303030;border-radius:16px;overflow:hidden;box-shadow:0 24px 80px rgba(0,0,0,.75)}",
-      ".mm-detail-close{position:sticky;top:0;float:right;margin:12px 14px 0 0;z-index:4;width:44px;height:44px;border-radius:50%;border:1px solid #666;background:#111;color:#fff;font-size:24px;cursor:pointer;display:grid;place-items:center}",
-      ".mm-detail-close:hover{background:#e50914;border-color:#e50914}",
-      ".mm-hero{position:relative;min-height:390px;background:#111}",
-      ".mm-hero img{width:100%;height:390px;object-fit:cover;opacity:.42}",
-      ".mm-hero-content{position:absolute;left:32px;bottom:28px;right:32px;max-width:760px;text-shadow:0 2px 10px #000}",
-      ".mm-hero-content h2{font-size:2.4rem;margin-bottom:10px}",
-      ".mm-badge{display:inline-block;padding:3px 9px;border:1px solid #e50914;border-radius:3px;color:#fff;font-size:11px;letter-spacing:.08em;margin-right:10px}",
-      ".mm-detail-body{padding:28px 32px 40px}",
-      ".mm-detail-meta{color:#bbb;margin-bottom:16px;font-size:14px}",
-      ".mm-overview{line-height:1.65;max-width:900px;margin-bottom:18px}",
-      ".mm-chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}",
-      ".mm-chip{background:#222;border:1px solid #333;border-radius:999px;padding:4px 11px;font-size:12px}",
-      ".mm-block{margin-top:28px;border-top:1px solid #262626;padding-top:20px}",
-      ".mm-block h3{font-size:1.1rem;margin-bottom:14px}",
-      ".mm-provider-grid{display:flex;flex-wrap:wrap;gap:10px}",
-      ".mm-provider{display:flex;align-items:center;gap:10px;background:#1b1b1b;border:1px solid #333;border-radius:6px;padding:8px 12px;color:#fff;text-decoration:none;min-width:150px}",
-      ".mm-provider:hover{border-color:#e50914}",
-      ".mm-provider img{width:28px;height:28px;border-radius:5px;background:#fff}",
-      ".mm-provider-name{font-size:13px}",
-      ".mm-links{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}",
-      ".mm-link{color:#fff;background:#222;border:1px solid #444;border-radius:4px;padding:9px 13px;text-decoration:none;font-size:13px}",
-      ".mm-link:hover{background:#e50914;border-color:#e50914}",
-      ".mm-note{color:#999;font-size:12px;line-height:1.5;margin-top:10px}",
-      ".mm-dates{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}",
-      ".mm-date{background:#1c1c1c;border:1px solid #333;padding:7px 10px;border-radius:4px;font-size:12px}",
-      ".mm-loading{padding:60px;text-align:center;color:#c4c4c4;font-size:15px}",
-      ".mm-skeleton{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:16px;margin-top:14px}",
-      ".mm-skeleton span{height:256px;border-radius:10px;background:linear-gradient(100deg,#1b1b1b 20%,#292929 40%,#1b1b1b 60%);background-size:220% 100%;animation:mm-shimmer 1.3s linear infinite}",
-      "@keyframes mm-shimmer{to{background-position:-220% 0}}",
-      "@media (max-width:700px){.mm-hero img{height:280px}.mm-hero{min-height:280px}.mm-hero-content{left:16px;bottom:18px;right:16px}.mm-hero-content h2{font-size:1.6rem}.mm-detail-body{padding:20px 16px 32px}.mm-detail-panel{margin:0;border-radius:0}}"
-    ].join("\n");
-    document.head.appendChild(style);
-  }
-
   function ensureOverlay() {
-    injectStyles();
     var overlay = document.getElementById("mm-detail-overlay");
     if (!overlay) {
       overlay = element("div", "mm-detail");
@@ -312,6 +234,9 @@
       state.lastFocus.focus();
     }
     state.lastFocus = null;
+    if (window.location.pathname.indexOf("/title/") === 0) {
+      window.history.pushState({}, "", "/dashboard.html");
+    }
   }
 
   function link(label, url, className) {
@@ -462,7 +387,7 @@
     close.focus();
 
     Promise.all([
-      apiGet("/titles/" + encodeURIComponent(payload.content_id) + "/watch?region=" + REGION),
+      apiGet("/titles/" + encodeURIComponent(payload.content_id) + "/watch"),
       apiGet("/titles/" + encodeURIComponent(payload.content_id) + "/recommendations?limit=12")
     ]).then(function (responses) {
       availability.replaceChildren(element("h2", "", "Streaming & where to watch"));
@@ -672,43 +597,73 @@
     }
   }
 
-  function bindStaticCards() {
-    document.querySelectorAll(".card img[src]").forEach(function (image) {
-      var filename = image.getAttribute("src").split("/").pop().split("?")[0];
-      var contentId = STATIC_ID_MAP[filename];
-      if (!contentId) {
-        var numeric = filename.match(/^(\d+)\.(?:jpg|jpeg|png|webp)$/i);
-        if (numeric) contentId = "movie-" + numeric[1];
+  function renderHero(container, item) {
+    var hero = element("button", "home-hero");
+    hero.type = "button";
+    hero.appendChild(posterImage(item.backdrop_url || item.poster_url, ""));
+    var text = element("span");
+    text.append(element("strong", "", item.title), element("small", "", metaLine(item)));
+    hero.appendChild(text);
+    hero.addEventListener("click", function () { openDetails(item.content_id); });
+    container.appendChild(hero);
+  }
+
+  async function loadHome() {
+    var container = document.getElementById("page-home");
+    var loading = loadingText("Loading your home page…", true);
+    container.replaceChildren(loading);
+    try {
+      var data = (await apiGet("/home")).data;
+      container.replaceChildren();
+      if (data.hero) renderHero(container, data.hero);
+      data.rows.forEach(function (row) {
+        if (!row.items.length) return;
+        sectionHeading(container, row.title, row.hint);
+        grid(container, row.items);
+      });
+    } catch (error) {
+      container.replaceChildren();
+      stateMessage(container, "Could not load the home page: " + error.message);
+    }
+  }
+
+  async function loadAccount() {
+    var box = document.getElementById("account");
+    try {
+      var user = (await apiGet("/session")).data;
+      if (!user) {
+        var signIn = element("a", "mm-link", "Sign in");
+        signIn.href = "/";
+        box.replaceChildren(signIn);
+        return;
       }
-      if (!contentId) return;
-      var card = image.closest(".card");
-      if (!card || card.dataset.mmBound) return;
-      card.dataset.mmBound = "true";
-      card.style.cursor = "pointer";
-      card.addEventListener("click", function () { openDetails(contentId); });
-    });
+      var out = element("button", "mm-action", "Sign out");
+      out.type = "button";
+      out.addEventListener("click", async function () {
+        await fetch(API_BASE + "/session", { method: "DELETE" });
+        window.location.assign("/");
+      });
+      box.replaceChildren(element("span", "", "Signed in as " + user.email), out);
+    } catch (error) {
+      box.replaceChildren();
+    }
   }
 
   function bindNavigation() {
-    document.querySelectorAll(".nav-item").forEach(function (item) {
-      item.setAttribute("role", "button");
-      // A <div> defaults to tabIndex -1; -1 is truthy, so check the value.
-      if (item.tabIndex < 0) item.tabIndex = 0;
-      if (!item.getAttribute("aria-label") && item.title) {
-        item.setAttribute("aria-label", item.title);
-      }
-      item.addEventListener("keydown", function (event) {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          item.click();
-        }
-      });
+    document.querySelectorAll("button.nav-item").forEach(function (item) {
       item.addEventListener("click", function () {
         document.querySelectorAll(".nav-item").forEach(function (nav) {
           nav.removeAttribute("aria-current");
         });
         item.setAttribute("aria-current", "page");
         var target = item.getAttribute("data-target");
+        document.querySelectorAll("button.nav-item").forEach(function (nav) {
+          nav.classList.toggle("active", nav === item);
+        });
+        document.querySelectorAll(".page-section").forEach(function (page) {
+          page.classList.toggle("active", page.id === target);
+        });
+        if (target === "page-home") loadHome();
         if (target === "page-mylist") renderMyList();
         if (target === "page-shuffle") renderShuffle();
       });
@@ -728,19 +683,24 @@
     }
     window.addEventListener("popstate", function (event) {
       if (event.state && event.state.mmTitle) openDetails(event.state.mmTitle, false);
-      else closeDetails();
+      else {
+        var overlay = document.getElementById("mm-detail-overlay");
+        if (overlay) overlay.classList.remove("open");
+        state.activeTitle = null;
+        document.body.style.overflow = "";
+      }
     });
   }
 
   async function init() {
-    injectStyles();
-    bindStaticCards();
     bindNavigation();
     var activeNav = document.querySelector(".nav-item.active");
     if (activeNav) activeNav.setAttribute("aria-current", "page");
     document.addEventListener("keydown", function (event) {
       if (event.key === "Escape") closeDetails();
     });
+    loadAccount();
+    loadHome();
     renderMyList();
     renderShuffle();
 
@@ -768,7 +728,8 @@
     loadMoviesPage();
     loadSeriesPage();
 
-    if (config.initialTitle) openDetails(config.initialTitle, false);
+    var deepLink = window.location.pathname.match(/^\/title\/([^/]+)$/);
+    if (deepLink) openDetails(decodeURIComponent(deepLink[1]), false);
   }
 
   if (document.readyState === "loading") {

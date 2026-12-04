@@ -1,4 +1,4 @@
-"""Movies + TV series catalogue, generic APIs and runtime UI enhancement."""
+"""Movies + TV series catalogue, generic APIs and the integrated UI."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -6,7 +6,7 @@ from pathlib import Path
 import pandas as pd
 
 from backend.app import create_app
-from backend.config import Config, PROJECT_ROOT
+from backend.config import Config
 from backend.services.watch_service import WatchService
 from ml.artifacts import load_artifacts
 from ml.config import ModelConfig
@@ -86,7 +86,6 @@ def test_generic_apis_and_runtime_enhancement(
         "MODEL_DIR": model_dir,
         "POSTER_DIRS": [poster_dirs[0]],
         "BACKDROP_DIRS": [poster_dirs[1]],
-        "WEB_DIR": PROJECT_ROOT / "web",
         "ALLOW_REMOTE_POSTERS": False,
         "REQUIRE_MODEL_AT_STARTUP": True,
     })
@@ -133,30 +132,9 @@ def test_generic_apis_and_runtime_enhancement(
     assert client.get("/app").status_code == 404
     assert client.get("/app/").status_code == 404
 
-    for page in (
-        "/index.html",
-        "/adminlogin.html",
-        "/admin.html",
-        "/streaming_platform_admin_dashboard.html",
-        "/dashboard.html",
-        "/style.css",
-        "/script.js",
-        "/Movie-removebg-preview-2-2.png",
-    ):
-        assert client.get(page).status_code == 200
-
-    dashboard = client.get("/dashboard.html")
-    assert dashboard.status_code == 200
-    assert "/js/frontend-enhance.js" in dashboard.get_data(as_text=True)
-    assert '<base href="/">' in dashboard.get_data(as_text=True)
-    assert client.get("/js/frontend-enhance.js").status_code == 200
-    title_page = client.get("/title/tv-1")
-    assert title_page.status_code == 200
-    assert '<base href="/">' in title_page.get_data(as_text=True)
-    assert client.get("/.env").status_code == 404
-
-    source = (PROJECT_ROOT / "Frontend/dashboard.html").read_text(encoding="utf-8")
-    assert "frontend-enhance.js" not in source
+    assert client.get("/dashboard.html").status_code == 200
+    assert client.get("/title/tv-1").status_code == 200
+    assert client.get("/title/bogus").status_code == 404
 
 
 def test_watch_service_parses_provider_and_release_payload(tmp_path: Path):

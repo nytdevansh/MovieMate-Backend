@@ -1,6 +1,7 @@
 """REST API contract tests."""
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 from backend.app import create_app
@@ -116,15 +117,45 @@ def test_personalized_ranking_and_feedback(client):
     }).status_code == 404
 
 
-def test_ui_polish_is_injected_on_every_frontend_page(client):
-    for path in (
-        "/", "/index.html", "/adminlogin.html", "/admin.html",
-        "/streaming_platform_admin_dashboard.html", "/dashboard.html",
-        "/title/movie-1",
-    ):
+def test_pages_load_only_first_party_assets(client):
+    for path in ("/", "/index.html", "/dashboard.html", "/admin.html", "/title/movie-1"):
         html = client.get(path).get_data(as_text=True)
-        assert '/js/ui-polish.js' in html
-    assert client.get("/js/ui-polish.js").status_code == 200
+        assert "https://" not in html
+        assets = re.findall(r'(?:src|href)="(/(?:css|js)/[^"]+|/logo2?\.png)"', html)
+        assert assets
+        for asset in assets:
+            assert client.get(asset).status_code == 200
+    for retired in ("/adminlogin.html", "/streaming_platform_admin_dashboard.html"):
+        assert client.get(retired).headers["Location"] == "/admin.html"
+    for private in (
+        "/.env", "/README.md", "/movie_dataset_builder/build_dataset.py",
+        "/js/../movie_dataset_builder/build_dataset.py",
+    ):
+        assert client.get(private).status_code == 404
+
+
+def test_sign_in_profile(client):
+    assert payload(client.get("/api/session"))["data"] is None
+    assert client.post("/api/session", json={"email": "nope"}).status_code == 400
+    assert client.post("/api/session", json={"email": "A@Example.com"}).status_code == 200
+    assert payload(client.get("/api/session"))["data"] == {"email": "a@example.com"}
+    client.delete("/api/session")
+    assert payload(client.get("/api/session"))["data"] is None
+
+
+def test_home_and_overview_reflect_activity(client):
+    first = payload(client.get("/api/home"))["data"]
+    assert first["hero"]
+    assert "Recommended for you" not in [row["title"] for row in first["rows"]]
+
+    client.post("/api/feedback", json={"content_id": "movie-2", "event": "save"})
+    second = payload(client.get("/api/home"))["data"]
+    assert second["rows"][0]["title"] == "Recommended for you"
+
+    overview = payload(client.get("/api/admin/overview"))["data"]
+    assert overview["catalogue"]["movies"] == 15
+    assert overview["engagement"]["events"]["save"] == 1
+    assert overview["engagement"]["top_titles"][0]["content_id"] == "movie-2"
 
 
 def test_filters_and_trending(client):
@@ -161,7 +192,7 @@ def test_input_validation(client):
 
 
 def test_static_assets_revalidate_but_media_is_cacheable(client):
-    for path in ("/", "/style.css", "/js/frontend-enhance.js", "/logo.png"):
+    for path in ("/", "/css/app.css", "/js/app.js", "/logo.png"):
         response = client.get(path)
         assert response.status_code == 200
         assert "max-age=0" in response.headers.get("Cache-Control", "")
@@ -172,16 +203,14 @@ def test_static_assets_revalidate_but_media_is_cacheable(client):
 
 def test_frontend_uses_paths_relative_to_api_base():
     """API_BASE already ends in /api; callers must not repeat that prefix."""
-    source = (PROJECT_ROOT / "web/js/frontend-enhance.js").read_text(encoding="utf-8")
-    assert 'config.apiBaseUrl || "/api"' in source
+    source = (PROJECT_ROOT / "Frontend/js/app.js").read_text(encoding="utf-8")
+    assert 'var API_BASE = "/api";' in source
     assert '"/api/' not in source
     assert "&limit=60" not in source  # /api/search rejects limits above 50
-    # Sidebar <div> elements must become keyboard-operable, not just labelled.
-    assert 'if (item.tabIndex < 0) item.tabIndex = 0;' in source
-    assert 'aria-current' in source
-    assert 'state.lastFocus.focus()' in source
+    assert "aria-current" in source
+    assert "state.lastFocus.focus()" in source
     for path in (
-        "/movies", "/series", "/search", "/titles/", "/watch?region=", "/feedback"
+        "/home", "/movies", "/series", "/search", "/titles/", "/watch", "/feedback"
     ):
         assert path in source
 
@@ -198,7 +227,6 @@ def test_missing_model_degrades_without_crashing(
         "MODEL_DIR": empty_model,
         "POSTER_DIRS": [poster_dirs[0]],
         "BACKDROP_DIRS": [poster_dirs[1]],
-        "WEB_DIR": PROJECT_ROOT / "web",
         "ALLOW_REMOTE_POSTERS": False,
         "REQUIRE_MODEL_AT_STARTUP": False,
     })

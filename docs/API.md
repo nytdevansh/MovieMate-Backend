@@ -479,19 +479,26 @@ Most popular titles, tie-broken by vote count then canonical ID.
 
 Images are served with correct MIME type, conditional `ETag`/`Last-Modified` support, and `Cache-Control: max-age=<MEDIA_CACHE_MAX_AGE>`. Any other filename or path returns `404 IMAGE_NOT_FOUND`; no arbitrary filesystem path can be requested.
 
+## Application endpoints
+
+| Route | Behaviour |
+|---|---|
+| `GET /api/home` | `{hero, rows[]}` for the dashboard; adds a recommendation row once the session has a positive signal |
+| `GET /api/session` | `{email}` or `null` |
+| `POST /api/session` | Body `{"email": "..."}`; stores it in a signed cookie. Not authentication |
+| `DELETE /api/session` | Signs out |
+| `GET /api/admin/overview` | Public, read-only aggregates: catalogue counts, top genres, model size, anonymous activity since restart |
+
 ## Frontend routes
 
-| Route | File / behaviour |
+| Route | Behaviour |
 |---|---|
-| `GET /`, `GET /index.html`, `GET /frontend/` | Original `Frontend/index.html` sign-in page |
-| `GET /js/<filename>` | `web/js/<filename>` (`ui-polish.js`, `frontend-enhance.js`) |
-| `GET /dashboard.html`, `GET /frontend/dashboard.html` | Original `Frontend/dashboard.html`, byte-for-byte on disk, with enhancement injected into the HTTP response only |
-| `GET /title/<content_id>` | Opens the original dashboard with the detail overlay already showing that title |
-| `GET /frontend/<asset>`, `GET /<asset>` | Safe Frontend assets only: CSS, JS and image extensions |
+| `GET /`, `GET /index.html` | Sign-in page |
+| `GET /dashboard.html`, `GET /title/<content_id>` | Browsing app, optionally opened on a title |
+| `GET /admin.html` | Insights (`/adminlogin.html` and the old dashboard URL redirect here) |
+| `GET /css/<file>`, `GET /js/<file>`, `GET /logo.png`, `GET /logo2.png` | Assets |
 
-Hidden files, `.env`, `.git`, CSV/JSON data files and path traversal are rejected with `404`. The protected Frontend HTML/CSS/images are never modified on disk. `/js/ui-polish.js` adds skip links, focus rings, reduced-motion support, labels and larger hit targets on every page; `/js/frontend-enhance.js` adds live sections, keyboard-accessible clickable cards, detail views, streaming/cinema links, personalised model recommendations and a localStorage My List on the dashboard only.
-
-Frontend assets return `Cache-Control: no-cache, max-age=0`, so a deployment is visible on the next reload. In contrast, `/media/*` images return `public, max-age=<MEDIA_CACHE_MAX_AGE>` (with conditional validation).
+Everything else under `Frontend/` returns `404`. Assets revalidate on each load; `/media/*` stays cacheable.
 
 ## Error reference
 
@@ -531,10 +538,4 @@ curl "http://127.0.0.1:5000/api/movies?page=0"
 
 ## Frontend integration notes
 
-`web/js/frontend-enhance.js` uses these endpoints exclusively; no recommendations are embedded in the client. It calls the generic title/watch/recommendation endpoints so the detail overlay on the preserved `Frontend/dashboard.html` always shows model output. To host the API separately, set before loading `frontend-enhance.js`:
-
-```html
-<script>window.MOVIEMATE_FRONTEND_CONFIG = { apiBaseUrl: "https://api.example.com/api", watchRegion: "IN" };</script>
-```
-
-The client checks `success`, reads `data` only on success, and surfaces `error.message` in a visible error state. `poster_url` is normally a same-origin `/media/...` path (local image, `/media/remote?url=...` proxy, or `/media/fallback/poster.svg`); all three render identically in an `<img>`. Set `PROXY_REMOTE_IMAGES=false` to emit direct allowlisted TMDB URLs instead.
+The client checks `success`, reads `data` only on success, and shows `error.message` in a visible error state. `poster_url` is normally a same-origin `/media/...` path. Set `PROXY_REMOTE_IMAGES=false` to emit direct allowlisted TMDB URLs instead.
