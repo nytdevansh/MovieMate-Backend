@@ -104,6 +104,7 @@ def app_config(
         "MODEL_DIR": tiny_model,
         "POSTER_DIRS": [poster_dirs[0]],
         "BACKDROP_DIRS": [poster_dirs[1]],
+        "ADMIN_STATE_PATH": tmp_path / "admin_state.json",
         "ALLOW_REMOTE_POSTERS": True,
         "AUTO_DOWNLOAD_POSTERS": False,
         "REQUIRE_MODEL_AT_STARTUP": True,

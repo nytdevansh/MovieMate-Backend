@@ -2,7 +2,7 @@
 
 A production-conscious, content-based recommendation platform for movies **and TV series**. It uses the TMDB datasets produced by your existing builder plus a new TV-series builder, trains a sparse TF-IDF + cosine-similarity retriever locally **or on Kaggle**, serves it through a modular Flask REST API, and displays real posters, live streaming links, cinema links and model recommendations in vanilla HTML/CSS/JS. A session-scoped time penalty fades repeated suggestions, and a tiny contextual bandit learns from opens, saves and hides so recommendations gradually fit the person browsing.
 
-The web app in `Frontend/` is integrated with the API: the sign-in page is at `/`, browsing at `/dashboard.html` and insights at `/admin.html`.
+The web app in `Frontend/` is integrated with the API: the sign-in page is at `/`, browsing at `/dashboard.html` and the admin console at `/admin.html`. The admin login is hard-coded in `backend/config.py` for this college project (default user `admin`, password `moviemate@2026`); change it with `ADMIN_USERNAME` and `ADMIN_PASSWORD` on Render, because anyone can read this public repository.
 
 ---
 
@@ -259,7 +259,7 @@ python run.py                                          # http://127.0.0.1:5000
 
 - `index.html` + `js/signin.js`: enter an email to label this browser (`/api/session`, signed cookie). This is a convenience profile, **not authentication**.
 - `dashboard.html` + `js/app.js`: home rows from `/api/home`, search, movies, series, trending, My List (browser `localStorage`), shuffle, and a detail overlay with watch links and recommendations. `/title/<content_id>` deep-links to a title.
-- `admin.html` + `js/admin.js`: public, read-only insights (catalogue counts, top genres, anonymous activity since the last restart, catalogue browser).
+- `admin.html` + `js/admin.js`: admin login, insights, and catalogue management (hide or restore titles, add or delete custom ones).
 
 ---
 

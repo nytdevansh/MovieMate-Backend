@@ -3,46 +3,97 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Insights · MovieMate</title>
+  <title>Admin · MovieMate</title>
   <link rel="stylesheet" href="/css/admin.css">
 </head>
 <body>
-  <header>
-    <img src="/logo2.png" alt="MovieMate">
-    <a href="/dashboard.html">Back to browsing</a>
-  </header>
-  <main>
-    <h1>Insights</h1>
-    <p id="status" role="status">Loading live figures…</p>
-    <div class="stats" id="stats"></div>
+  <!-- Sign-in view -->
+  <section id="login-view" class="login" hidden>
+    <form id="login-form" class="card">
+      <img src="/logo2.png" alt="MovieMate" class="logo">
+      <h1>Admin sign in</h1>
+      <p class="muted">Manage the catalogue and see how MovieMate is being used.</p>
+      <label for="username">Username</label>
+      <input id="username" name="username" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button type="submit">Sign in</button>
+      <p id="login-error" role="alert" class="error"></p>
+      <a href="/dashboard.html">← Back to MovieMate</a>
+    </form>
+  </section>
 
-    <div class="columns">
-      <section><h2>Top genres</h2><table><tbody id="genres"></tbody></table></section>
-      <section>
-        <h2>Most liked since last restart</h2>
-        <table><tbody id="engaged"></tbody></table>
+  <!-- Admin panel -->
+  <div id="panel-view" hidden>
+    <header class="bar">
+      <div class="bar-left"><img src="/logo2.png" alt="MovieMate"><span class="pill">Admin</span></div>
+      <nav class="tabs" aria-label="Admin sections">
+        <button type="button" class="tab active" data-tab="overview">Overview</button>
+        <button type="button" class="tab" data-tab="catalogue">Catalogue</button>
+        <button type="button" class="tab" data-tab="add">Add title</button>
+      </nav>
+      <div class="bar-right">
+        <a href="/dashboard.html">View site</a>
+        <button type="button" id="logout" class="ghost">Sign out</button>
+      </div>
+    </header>
+
+    <main>
+      <p id="status" role="status" class="muted"></p>
+
+      <section id="tab-overview" class="tab-panel">
+        <div class="stats" id="stats"></div>
+        <div class="columns">
+          <div><h2>Top genres</h2><table><tbody id="genres"></tbody></table></div>
+          <div><h2>Most liked since last restart</h2><table><tbody id="engaged"></tbody></table></div>
+        </div>
       </section>
-    </div>
 
-    <section>
-      <h2>Content catalogue</h2>
-      <div class="controls">
-        <input type="search" id="query" placeholder="Search titles, genres, cast…" aria-label="Search the catalogue" maxlength="100">
-        <select id="type" aria-label="Media type"><option value="movies">Movies</option><option value="series">Series</option></select>
-      </div>
-      <div class="scroll">
-        <table>
-          <thead><tr><th>Title</th><th>Year</th><th>Genres</th><th>Rating</th></tr></thead>
-          <tbody id="catalog"></tbody>
-        </table>
-      </div>
-      <div class="controls">
-        <button type="button" id="prev">Previous</button>
-        <span id="page"></span>
-        <button type="button" id="next">Next</button>
-      </div>
-    </section>
-  </main>
+      <section id="tab-catalogue" class="tab-panel" hidden>
+        <div class="controls">
+          <input type="search" id="query" placeholder="Search titles…" aria-label="Search the catalogue" maxlength="100">
+          <select id="filter" aria-label="Show">
+            <option value="all">All titles</option>
+            <option value="visible">Visible</option>
+            <option value="hidden">Hidden</option>
+            <option value="custom">Added by admin</option>
+          </select>
+        </div>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Title</th><th>Type</th><th>Year</th><th>Rating</th><th>Status</th><th class="right">Action</th></tr></thead>
+            <tbody id="catalog"></tbody>
+          </table>
+        </div>
+        <div class="controls">
+          <button type="button" id="prev" class="ghost">Previous</button>
+          <span id="page" class="muted"></span>
+          <button type="button" id="next" class="ghost">Next</button>
+        </div>
+      </section>
+
+      <section id="tab-add" class="tab-panel" hidden>
+        <form id="add-form" class="card wide">
+          <h2>Add a title</h2>
+          <p class="muted">Added titles show up in browsing, search and trending straight away. They are not part of the recommendation model, so they have no "More like this" row.</p>
+          <div class="grid2">
+            <div><label for="f-title">Title *</label><input id="f-title" required maxlength="120"></div>
+            <div><label for="f-type">Type</label><select id="f-type"><option value="movie">Movie</option><option value="tv">Series</option></select></div>
+            <div><label for="f-year">Year</label><input id="f-year" type="number" min="1900" max="2100"></div>
+            <div><label for="f-rating">Rating (0–10)</label><input id="f-rating" type="number" min="0" max="10" step="0.1"></div>
+          </div>
+          <label for="f-genres">Genres (comma separated)</label>
+          <input id="f-genres" placeholder="Drama, Comedy" maxlength="200">
+          <label for="f-poster">Poster URL (https://image.tmdb.org/… only; leave empty for a placeholder)</label>
+          <input id="f-poster" type="url" maxlength="500">
+          <label for="f-overview">Overview</label>
+          <textarea id="f-overview" rows="4" maxlength="1000"></textarea>
+          <button type="submit">Add title</button>
+        </form>
+      </section>
+    </main>
+  </div>
+  <div id="toast" class="toast" role="status"></div>
   <script src="/js/admin.js"></script>
 </body>
 </html>

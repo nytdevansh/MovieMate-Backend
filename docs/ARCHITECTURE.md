@@ -168,7 +168,7 @@ All API responses use `{ success, data, meta, error }`. Validation rejects unkno
 
 - `index.html` + `js/signin.js`: enter an email to label this browser (`/api/session`, signed cookie). This is a convenience profile, **not authentication**.
 - `dashboard.html` + `js/app.js`: home rows from `/api/home`, search, movies, series, trending, My List (browser `localStorage`), shuffle, and a detail overlay with watch links and recommendations. `/title/<content_id>` deep-links to a title.
-- `admin.html` + `js/admin.js`: public, read-only insights (catalogue counts, top genres, anonymous activity since the last restart, catalogue browser).
+- `admin.html` + `js/admin.js`: admin login, insights, and catalogue management. `AdminService` hides or restores titles and adds custom ones on top of the loaded catalogue, saving them to `data/admin_state.json`.
 
 ## 10. Extensibility points
 

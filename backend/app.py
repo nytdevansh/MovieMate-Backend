@@ -22,6 +22,7 @@ from backend.routes import (
     search,
     titles,
 )
+from backend.services.admin_service import AdminService
 from backend.services.feedback_service import FeedbackService
 from backend.services.movie_service import MovieRepository
 from backend.services.poster_service import PosterService
@@ -73,6 +74,7 @@ def create_app(config: Config | None = None) -> Flask:
     app.extensions["feedback_service"] = feedback_service
     app.extensions["recommendation_service"] = recommendation_service
     app.extensions["watch_service"] = watch_service
+    app.extensions["admin_service"] = AdminService(movie_repository, config.ADMIN_STATE_PATH)
 
     for blueprint in (
         health.bp,

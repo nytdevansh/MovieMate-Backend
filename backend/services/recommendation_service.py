@@ -70,6 +70,10 @@ class RecommendationService:
         except UnknownMovieError as exc:
             raise ApiError("MOVIE_NOT_FOUND", str(exc), status_code=404) from exc
 
+        hidden = self.movies.hidden_ids
+        if hidden:
+            candidates = [c for c in candidates if c.content_id not in hidden]
+
         if session_id and self.feedback:
             results, ranking_meta = self.feedback.rank(
                 session_id, source_record, candidates, limit

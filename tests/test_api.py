@@ -120,7 +120,7 @@ def test_personalized_ranking_and_feedback(client):
 def test_pages_load_only_first_party_assets(client):
     for path in ("/", "/index.html", "/dashboard.html", "/admin.html", "/title/movie-1"):
         html = client.get(path).get_data(as_text=True)
-        assert "https://" not in html
+        assert not re.search(r'(?:src|href)="(?:https?:)?//', html)
         assets = re.findall(r'(?:src|href)="(/(?:css|js)/[^"]+|/logo2?\.png)"', html)
         assert assets
         for asset in assets:
@@ -132,6 +132,11 @@ def test_pages_load_only_first_party_assets(client):
         "/js/../movie_dataset_builder/build_dataset.py",
     ):
         assert client.get(private).status_code == 404
+
+
+def login(client):
+    response = client.post("/api/admin/login", json={"username": "admin", "password": "moviemate@2026"})
+    assert response.status_code == 200
 
 
 def test_sign_in_profile(client):
@@ -152,6 +157,8 @@ def test_home_and_overview_reflect_activity(client):
     second = payload(client.get("/api/home"))["data"]
     assert second["rows"][0]["title"] == "Recommended for you"
 
+    assert client.get("/api/admin/overview").status_code == 401
+    login(client)
     overview = payload(client.get("/api/admin/overview"))["data"]
     assert overview["catalogue"]["movies"] == 15
     assert overview["engagement"]["events"]["save"] == 1
@@ -215,6 +222,66 @@ def test_frontend_uses_paths_relative_to_api_base():
         assert path in source
 
 
+def test_admin_login_and_protection(client):
+    assert payload(client.get("/api/admin/session"))["data"]["admin"] is False
+    for method, path in (
+        (client.get, "/api/admin/titles"),
+        (client.post, "/api/admin/titles/movie-1/hide"),
+        (client.delete, "/api/admin/titles/movie-9000001"),
+    ):
+        assert method(path).status_code == 401
+    bad = client.post("/api/admin/login", json={"username": "admin", "password": "nope"})
+    assert bad.status_code == 401
+    assert bad.get_json()["error"]["code"] == "UNAUTHORIZED"
+    assert client.post("/api/admin/login", data="x").status_code == 400
+
+    login(client)
+    assert payload(client.get("/api/admin/session"))["data"]["admin"] is True
+    # A visitor signing in or out must not end the admin session.
+    client.post("/api/session", json={"email": "a@example.com"})
+    client.delete("/api/session")
+    assert payload(client.get("/api/admin/session"))["data"]["admin"] is True
+    client.post("/api/admin/logout")
+    assert client.get("/api/admin/titles").status_code == 401
+
+
+def test_admin_hides_restores_and_adds_titles(client, app_config):
+    login(client)
+    assert client.get("/api/titles/movie-3").status_code == 200
+
+    assert client.post("/api/admin/titles/movie-3/hide").status_code == 200
+    assert client.get("/api/titles/movie-3").status_code == 404
+    assert client.post("/api/admin/titles/movie-3/hide").status_code == 404
+    hidden = payload(client.get("/api/admin/titles?status=hidden"))["data"]
+    assert [row["content_id"] for row in hidden] == ["movie-3"]
+    ids = {m["content_id"] for m in payload(client.get("/api/movies?per_page=100"))["data"]}
+    assert "movie-3" not in ids
+    for item in payload(client.get("/api/titles/movie-1/recommendations?limit=14"))["data"]:
+        assert item["content_id"] != "movie-3"
+
+    assert client.post("/api/admin/titles/movie-3/restore").status_code == 200
+    assert client.get("/api/titles/movie-3").status_code == 200
+
+    assert client.post("/api/admin/titles", json={"title": ""}).status_code == 400
+    assert client.post("/api/admin/titles", json={"title": "X", "year": 1500}).status_code == 400
+    created = client.post("/api/admin/titles", json={
+        "title": "College Showcase", "year": 2026, "genres": "Drama, Comedy",
+        "overview": "Made by the admin.", "rating": 8.2, "media_type": "movie",
+    })
+    assert created.status_code == 201
+    new_id = created.get_json()["data"]["content_id"]
+    assert payload(client.get("/api/search?q=College%20Showcase"))["data"][0]["content_id"] == new_id
+    assert client.get(f"/api/titles/{new_id}").status_code == 200
+    assert client.delete("/api/admin/titles/movie-1").status_code == 404  # not custom
+
+    # State survives a restart.
+    from backend.app import create_app
+    restarted = create_app(app_config).test_client()
+    assert restarted.get(f"/api/titles/{new_id}").status_code == 200
+    assert client.delete(f"/api/admin/titles/{new_id}").status_code == 200
+    assert client.get(f"/api/titles/{new_id}").status_code == 404
+
+
 def test_healthz_probe_for_uptime_monitors(client):
     for method in (client.get, client.head):
         response = method("/healthz")
@@ -235,6 +302,7 @@ def test_missing_model_degrades_without_crashing(
         "MODEL_DIR": empty_model,
         "POSTER_DIRS": [poster_dirs[0]],
         "BACKDROP_DIRS": [poster_dirs[1]],
+        "ADMIN_STATE_PATH": None,
         "ALLOW_REMOTE_POSTERS": False,
         "REQUIRE_MODEL_AT_STARTUP": False,
     })

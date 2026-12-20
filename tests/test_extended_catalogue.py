@@ -86,6 +86,7 @@ def test_generic_apis_and_runtime_enhancement(
         "MODEL_DIR": model_dir,
         "POSTER_DIRS": [poster_dirs[0]],
         "BACKDROP_DIRS": [poster_dirs[1]],
+        "ADMIN_STATE_PATH": None,
         "ALLOW_REMOTE_POSTERS": False,
         "REQUIRE_MODEL_AT_STARTUP": True,
     })
@@ -128,7 +129,7 @@ def test_generic_apis_and_runtime_enhancement(
 
     root = client.get("/")
     assert root.status_code == 200
-    assert "Enter your info to sign in" in root.get_data(as_text=True)
+    assert "Welcome to MovieMate" in root.get_data(as_text=True)
     assert client.get("/app").status_code == 404
     assert client.get("/app/").status_code == 404
 

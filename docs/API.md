@@ -491,7 +491,16 @@ Images are served with correct MIME type, conditional `ETag`/`Last-Modified` sup
 | `GET /api/session` | `{email}` or `null` |
 | `POST /api/session` | Body `{"email": "..."}`; stores it in a signed cookie. Not authentication |
 | `DELETE /api/session` | Signs out |
-| `GET /api/admin/overview` | Public, read-only aggregates: catalogue counts, top genres, model size, anonymous activity since restart |
+| `GET /api/admin/session` | `{admin, username}` for the current browser |
+| `POST /api/admin/login` | Body `{"username","password"}`; sets an 8-hour admin session |
+| `POST /api/admin/logout` | Ends the admin session |
+| `GET /api/admin/overview` | **Admin only.** Catalogue counts, top genres, model size, anonymous activity since restart |
+| `GET /api/admin/titles?q=&status=&page=` | **Admin only.** All titles, including hidden ones (`status`: all, visible, hidden, custom) |
+| `POST /api/admin/titles` | **Admin only.** Add a custom title (`title` required; `media_type`, `year`, `genres`, `rating`, `overview`, `poster_url` optional) |
+| `POST /api/admin/titles/<id>/hide` / `restore` | **Admin only.** Remove a title from, or return it to, the public site |
+| `DELETE /api/admin/titles/<id>` | **Admin only.** Delete a title that the admin added |
+
+Admin endpoints answer `401 UNAUTHORIZED` without a session. The credentials are hard-coded in `backend/config.py` (`ADMIN_USERNAME`, `ADMIN_PASSWORD`; the environment can override them). Changes are saved to `data/admin_state.json`, which is lost whenever Render rebuilds the service.
 
 ## Frontend routes
 
@@ -499,7 +508,7 @@ Images are served with correct MIME type, conditional `ETag`/`Last-Modified` sup
 |---|---|
 | `GET /`, `GET /index.html` | Sign-in page |
 | `GET /dashboard.html`, `GET /title/<content_id>` | Browsing app, optionally opened on a title |
-| `GET /admin.html` | Insights (`/adminlogin.html` and the old dashboard URL redirect here) |
+| `GET /admin.html` | Admin sign-in and console (`/adminlogin.html` and the old dashboard URL redirect here) |
 | `GET /css/<file>`, `GET /js/<file>`, `GET /logo.png`, `GET /logo2.png` | Assets |
 
 Everything else under `Frontend/` returns `404`. Assets revalidate on each load; `/media/*` stays cacheable.

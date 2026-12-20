@@ -30,7 +30,6 @@ def sign_in():
     email = email.strip().lower() if isinstance(email, str) else ""
     if len(email) > 254 or not _EMAIL_RE.fullmatch(email):
         raise ApiError("INVALID_PARAMETER", "Enter a valid email address")
-    session.clear()
     session.permanent = True
     session["email"] = email
     return ok({"email": email})
@@ -38,5 +37,5 @@ def sign_in():
 
 @bp.delete("/api/session")
 def sign_out():
-    session.clear()
+    session.pop("email", None)
     return ok(None)

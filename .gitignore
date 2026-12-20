@@ -34,3 +34,4 @@ reports/generated/*
 
 # Desktop noise
 .DS_Store
+data/admin_state.json

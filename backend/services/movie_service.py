@@ -57,6 +57,7 @@ class MovieRepository:
         for record in self.records:
             self.by_content_id[content_id_from_record(record).public] = record
         self.cleaning_report = cleaned.report
+        self._hidden: dict[str, dict[str, Any]] = {}
         self.poster_service = poster_service
         self.filter_options = self._build_filter_options()
         logger.info(
@@ -127,6 +128,54 @@ class MovieRepository:
             ),
         )
         return records[:limit]
+
+    # ------------------------------------------------------- admin overlay
+    @property
+    def hidden_ids(self) -> set[str]:
+        return set(self._hidden)
+
+    def hide(self, content_id: str) -> bool:
+        parsed = parse_content_id(content_id)
+        record = self.by_content_id.get(parsed.public) if parsed else None
+        if record is None:
+            return False
+        self._remove(record)
+        self._hidden[parsed.public] = record
+        return True
+
+    def restore(self, content_id: str) -> bool:
+        parsed = parse_content_id(content_id)
+        record = self._hidden.pop(parsed.public, None) if parsed else None
+        if record is None:
+            return False
+        self.add_record(record)
+        return True
+
+    def add_record(self, record: dict[str, Any]) -> None:
+        public = content_id_from_record(record).public
+        self.records = [*self.records, record]
+        self.by_content_id[public] = record
+        if str(record.get("media_type")) == "movie":
+            self.by_id[int(record["tmdb_id"])] = record
+        self.filter_options = self._build_filter_options()
+
+    def remove_record(self, content_id: str) -> None:
+        parsed = parse_content_id(content_id)
+        record = (self.by_content_id.get(parsed.public) or self._hidden.pop(parsed.public, None)) if parsed else None
+        if record is not None:
+            self._remove(record)
+
+    def _remove(self, record: dict[str, Any]) -> None:
+        public = content_id_from_record(record).public
+        self.records = [item for item in self.records if item is not record]
+        self.by_content_id.pop(public, None)
+        if str(record.get("media_type")) == "movie":
+            self.by_id.pop(int(record["tmdb_id"]), None)
+        self.filter_options = self._build_filter_options()
+
+    def all_records(self) -> list[tuple[dict[str, Any], bool]]:
+        """Every title with a flag saying whether it is hidden."""
+        return [(r, False) for r in self.records] + [(r, True) for r in self._hidden.values()]
 
     def top_rated(self, limit: int, min_votes: int) -> list[dict[str, Any]]:
         """Best rated titles with enough votes for the rating to mean something."""

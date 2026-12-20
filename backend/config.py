@@ -63,6 +63,14 @@ class Config:
         self.HOST = os.getenv("FLASK_HOST", "127.0.0.1")
         self.PORT = _as_int(os.getenv("FLASK_PORT"), 5000)
         self.SECRET_KEY = os.getenv("SECRET_KEY", "dev-only-secret-change-me")
+        # College project: the admin login is hard-coded on purpose. The
+        # environment can still override it. Anyone who can read this repository
+        # can read these values, so never reuse them anywhere else.
+        self.ADMIN_USERNAME = os.getenv("ADMIN_USERNAME", "admin")
+        self.ADMIN_PASSWORD = os.getenv("ADMIN_PASSWORD", "moviemate@2026")
+        self.ADMIN_STATE_PATH = self._resolve_path(
+            os.getenv("ADMIN_STATE_PATH", "data/admin_state.json")
+        )
 
         self.DATASET_PATH = self._resolve_path(
             os.getenv("DATASET_PATH", DEFAULT_DATASET)
@@ -212,6 +220,7 @@ class TestingConfig(Config):
                 "ALLOW_REMOTE_POSTERS": False,
                 "AUTO_DOWNLOAD_POSTERS": False,
                 "REQUIRE_MODEL_AT_STARTUP": False,
+                "ADMIN_STATE_PATH": None,
                 **(overrides or {}),
             }
         )

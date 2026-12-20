@@ -9,14 +9,15 @@
 <body>
   <header><img src="/logo.png" alt="MovieMate"></header>
   <main>
-    <h1>Enter your info to sign in</h1>
-    <p>Your email personalises this browser. No password is needed.</p>
+    <h1>Welcome to MovieMate</h1>
+    <p>Discover movies and series picked for you. Enter your email to personalise this browser; no password needed.</p>
     <form id="signin">
-      <input type="email" name="email" placeholder="name@example.com" aria-label="Email address" autocomplete="email" maxlength="254" required>
+      <label for="email">Email address</label>
+      <input id="email" type="email" name="email" placeholder="name@example.com" autocomplete="email" maxlength="254" required>
       <button type="submit">Continue</button>
     </form>
     <p id="error" role="alert"></p>
-    <a href="/dashboard.html">Browse without signing in</a>
+    <div class="links"><a href="/dashboard.html">Browse without signing in</a><a href="/admin.html">Admin login</a></div>
   </main>
   <script src="/js/signin.js"></script>
 </body>

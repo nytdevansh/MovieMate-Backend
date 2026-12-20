@@ -109,6 +109,21 @@
     return parts.join(" · ");
   }
 
+  var toastTimer = null;
+  function toast(message) {
+    var node = document.getElementById("mm-toast");
+    if (!node) {
+      node = element("div", "mm-toast");
+      node.id = "mm-toast";
+      node.setAttribute("role", "status");
+      document.body.appendChild(node);
+    }
+    node.textContent = message;
+    node.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { node.classList.remove("show"); }, 2200);
+  }
+
   function addToMyListButton(contentId) {
     var button = element("button", "mm-add", state.myList.indexOf(contentId) >= 0 ? "✓" : "+");
     button.type = "button";
@@ -121,11 +136,13 @@
         button.textContent = "+";
         button.title = "Add to My List";
         sendFeedback(contentId, "remove");
+        toast("Removed from My List");
       } else {
         state.myList.unshift(contentId);
         button.textContent = "✓";
         button.title = "Remove from My List";
         sendFeedback(contentId, "save");
+        toast("Added to My List");
       }
       saveList();
       if (isVisible("page-mylist")) renderMyList();
@@ -142,6 +159,9 @@
     card.setAttribute("aria-label", "Open details for " + (item.title || "title"));
     var poster = posterImage(item.poster_url, (item.title || "Title") + " poster");
     card.appendChild(poster);
+    if (typeof item.rating === "number" && item.rating > 0) {
+      card.appendChild(element("span", "mm-rating", "★ " + item.rating.toFixed(1)));
+    }
     var title = element("strong", "mm-card-title", item.title || "Untitled");
     var meta = element("span", "mm-card-meta", metaLine(item, extra));
     card.append(title, meta, addToMyListButton(item.content_id));
@@ -174,6 +194,24 @@
     items.forEach(function (item) { wrapper.appendChild(cardFor(item, extra)); });
     container.appendChild(wrapper);
     return wrapper;
+  }
+
+  /* A horizontally scrolling row with arrow buttons (home page). */
+  function row(container, items) {
+    var wrap = element("div", "mm-row-wrap");
+    var track = element("div", "mm-row");
+    items.forEach(function (item) { track.appendChild(cardFor(item)); });
+    function arrow(direction, label) {
+      var button = element("button", "mm-arrow mm-arrow-" + (direction < 0 ? "prev" : "next"), direction < 0 ? "‹" : "›");
+      button.type = "button";
+      button.setAttribute("aria-label", label);
+      button.addEventListener("click", function () {
+        track.scrollBy({ left: direction * track.clientWidth * 0.85, behavior: "smooth" });
+      });
+      return button;
+    }
+    wrap.append(arrow(-1, "Scroll left"), track, arrow(1, "Scroll right"));
+    container.appendChild(wrap);
   }
 
   function sectionHeading(container, text, hint) {
@@ -349,6 +387,19 @@
     heading.id = "mm-detail-title";
     heroContent.appendChild(heading);
     heroContent.appendChild(element("p", "mm-detail-meta", metaLine(payload)));
+    var heroActions = element("div", "mm-actions");
+    var listButton = element("button", "mm-action", state.myList.indexOf(payload.content_id) >= 0 ? "✓ In My List" : "+ My List");
+    listButton.type = "button";
+    listButton.addEventListener("click", function () {
+      var at = state.myList.indexOf(payload.content_id);
+      if (at >= 0) { state.myList.splice(at, 1); sendFeedback(payload.content_id, "remove"); toast("Removed from My List"); }
+      else { state.myList.unshift(payload.content_id); sendFeedback(payload.content_id, "save"); toast("Added to My List"); }
+      saveList();
+      listButton.textContent = state.myList.indexOf(payload.content_id) >= 0 ? "✓ In My List" : "+ My List";
+      if (isVisible("page-mylist")) renderMyList();
+    });
+    heroActions.appendChild(listButton);
+    heroContent.appendChild(heroActions);
     hero.appendChild(heroContent);
     panel.appendChild(hero);
 
@@ -386,24 +437,29 @@
     document.body.style.overflow = "hidden";
     close.focus();
 
-    Promise.all([
-      apiGet("/titles/" + encodeURIComponent(payload.content_id) + "/watch"),
-      apiGet("/titles/" + encodeURIComponent(payload.content_id) + "/recommendations?limit=12")
-    ]).then(function (responses) {
-      availability.replaceChildren(element("h2", "", "Streaming & where to watch"));
-      renderAvailability(availability, responses[0].data);
-      cinema.replaceChildren(element("h2", "", "Cinema showtimes"));
-      renderCinema(cinema, responses[0].data.cinema);
-      similar.replaceChildren(element("h2", "", "More like this"));
-      renderSimilar(similar, responses[1].data, responses[1].meta);
-    }).catch(function (error) {
-      availability.replaceChildren(element("h2", "", "Streaming & where to watch"));
-      availability.appendChild(element("p", "mm-note", "Availability could not be loaded: " + error.message));
-      cinema.replaceChildren(element("h2", "", "Cinema showtimes"));
-      cinema.appendChild(element("p", "mm-note", "Cinema links could not be loaded."));
-      similar.replaceChildren(element("h2", "", "More like this"));
-      similar.appendChild(element("p", "mm-note", "Recommendations could not be loaded: " + error.message));
-    });
+    var id = encodeURIComponent(payload.content_id);
+    function fill(section, heading, request, draw, failure) {
+      request.then(function (response) {
+        section.replaceChildren(element("h2", "", heading));
+        draw(response);
+      }).catch(function (error) {
+        section.replaceChildren(element("h2", "", heading), element("p", "mm-note", failure(error)));
+      });
+    }
+    var watch = apiGet("/titles/" + id + "/watch");
+    fill(availability, "Streaming & where to watch", watch,
+      function (response) { renderAvailability(availability, response.data); },
+      function () { return "Availability could not be loaded right now."; });
+    fill(cinema, "Cinema showtimes", watch,
+      function (response) { renderCinema(cinema, response.data.cinema); },
+      function () { return "Cinema links could not be loaded right now."; });
+    fill(similar, "More like this", apiGet("/titles/" + id + "/recommendations?limit=12"),
+      function (response) { renderSimilar(similar, response.data, response.meta); },
+      function (error) {
+        return error.message.indexOf("not in the trained model") >= 0
+          ? "This title was added recently, so the model has no similar titles for it yet."
+          : "Recommendations could not be loaded: " + error.message;
+      });
   }
 
   async function openDetails(contentId, pushState) {
@@ -453,77 +509,59 @@
     }
   }
 
-  async function loadMoviesPage() {
-    var container = document.getElementById("page-movies");
-    if (!container) return;
-    try {
-      var response = await apiGet("/movies?page=" + state.moviesPage + "&per_page=" + PAGE_SIZE + "&sort=popularity_desc");
-      if (state.moviesPage === 1) {
-        sectionHeading(container, "All movies", response.meta.total + " titles available");
-      }
-      if (!response.data.length) {
-        stateMessage(container, "No more movies to load.");
-      } else {
-        grid(container, response.data);
-      }
-      state.moviesTotalPages = response.meta.total_pages || 1;
-      var button = document.getElementById("mm-more-movies");
-      if (!button) {
-        button = element("button", "mm-action", "Load more movies");
-        button.id = "mm-more-movies";
-        button.addEventListener("click", function () {
-          if (state.moviesPage < state.moviesTotalPages) {
-            state.moviesPage += 1;
-            loadMoviesPage();
-          } else {
-            button.disabled = true;
-            button.textContent = "All movies loaded";
-          }
-        });
-        container.appendChild(button);
-      }
-      if (state.moviesPage >= state.moviesTotalPages) {
-        button.disabled = true;
-        button.textContent = "All movies loaded";
-      }
-    } catch (error) {
-      stateMessage(container, "Could not load movies: " + error.message);
-    }
-  }
+  var browse = {
+    movies: { id: "page-movies", path: "/movies", noun: "movies" },
+    tv: { id: "page-tv", path: "/series", noun: "series" }
+  };
+  var genreList = null;
 
-  async function loadSeriesPage() {
-    var container = document.getElementById("page-tv");
+  async function setupBrowse(kind) {
+    var cfg = browse[kind];
+    var container = document.getElementById(cfg.id);
     if (!container) return;
-    try {
-      var response = await apiGet("/series?page=" + state.seriesPage + "&per_page=" + PAGE_SIZE + "&sort=popularity_desc");
-      if (state.seriesPage === 1) {
-        sectionHeading(container, "More web series", response.meta.total + " titles available");
-      }
-      if (!response.data.length) stateMessage(container, "No more series to load.");
-      else grid(container, response.data);
-      state.seriesTotalPages = response.meta.total_pages || 1;
-      var button = document.getElementById("mm-more-series");
-      if (!button) {
-        button = element("button", "mm-action", "Load more web series");
-        button.id = "mm-more-series";
-        button.addEventListener("click", function () {
-          if (state.seriesPage < state.seriesTotalPages) {
-            state.seriesPage += 1;
-            loadSeriesPage();
-          } else {
-            button.disabled = true;
-            button.textContent = "All series loaded";
-          }
-        });
-        container.appendChild(button);
-      }
-      if (state.seriesPage >= state.seriesTotalPages) {
-        button.disabled = true;
-        button.textContent = "All series loaded";
-      }
-    } catch (error) {
-      stateMessage(container, "Could not load web series: " + error.message);
+    if (!genreList) {
+      try { genreList = (await apiGet("/filters")).data.genres; } catch (error) { genreList = []; }
     }
+    var bar = element("div", "mm-filters");
+    var genre = element("select");
+    genre.setAttribute("aria-label", "Filter by genre");
+    genre.appendChild(new Option("All genres", ""));
+    genreList.forEach(function (name) { genre.appendChild(new Option(name, name)); });
+    var sort = element("select");
+    sort.setAttribute("aria-label", "Sort order");
+    [["popularity_desc", "Most popular"], ["release_date_desc", "Newest"], ["title_asc", "A to Z"]].forEach(function (pair) {
+      sort.appendChild(new Option(pair[1], pair[0]));
+    });
+    var count = element("span", "mm-hint");
+    bar.append(genre, sort, count);
+    var results = element("div", "mm-results");
+    var more = element("button", "mm-action", "Load more");
+    more.type = "button";
+    container.append(bar, results, more);
+
+    var page = 1, pages = 1, ticket = 0;
+    async function load(reset) {
+      var mine = ++ticket;
+      if (reset) { page = 1; results.replaceChildren(loadingText("Loading " + cfg.noun + "…", true)); }
+      var query = "?page=" + page + "&per_page=" + PAGE_SIZE + "&sort=" + sort.value +
+        (genre.value ? "&genre=" + encodeURIComponent(genre.value) : "");
+      try {
+        var response = await apiGet(cfg.path + query);
+        if (mine !== ticket) return;
+        if (reset) results.replaceChildren();
+        if (!response.data.length && reset) stateMessage(results, "Nothing matches these filters.");
+        else grid(results, response.data);
+        pages = response.meta.total_pages || 1;
+        count.textContent = response.meta.total.toLocaleString() + " titles";
+        more.hidden = page >= pages;
+      } catch (error) {
+        if (mine === ticket) results.replaceChildren(element("p", "mm-message", "Could not load " + cfg.noun + ": " + error.message));
+      }
+    }
+    genre.addEventListener("change", function () { load(true); });
+    sort.addEventListener("change", function () { load(true); });
+    more.addEventListener("click", function () { page += 1; load(false); });
+    load(true);
   }
 
   async function renderMyList() {
@@ -598,13 +636,31 @@
   }
 
   function renderHero(container, item) {
-    var hero = element("button", "home-hero");
-    hero.type = "button";
+    var hero = element("section", "home-hero");
     hero.appendChild(posterImage(item.backdrop_url || item.poster_url, ""));
-    var text = element("span");
-    text.append(element("strong", "", item.title), element("small", "", metaLine(item)));
+    var text = element("div", "home-hero-text");
+    text.append(
+      element("span", "mm-badge", "TRENDING NOW"),
+      element("h2", "", item.title),
+      element("p", "mm-detail-meta", metaLine(item)),
+      element("p", "home-hero-blurb", item.short_description || "")
+    );
+    var actions = element("div", "mm-actions");
+    var info = element("button", "mm-action mm-primary", "More info");
+    info.type = "button";
+    info.addEventListener("click", function () { openDetails(item.content_id); });
+    var add = element("button", "mm-action", state.myList.indexOf(item.content_id) >= 0 ? "✓ In My List" : "+ My List");
+    add.type = "button";
+    add.addEventListener("click", function () {
+      var at = state.myList.indexOf(item.content_id);
+      if (at >= 0) { state.myList.splice(at, 1); sendFeedback(item.content_id, "remove"); toast("Removed from My List"); }
+      else { state.myList.unshift(item.content_id); sendFeedback(item.content_id, "save"); toast("Added to My List"); }
+      saveList();
+      add.textContent = state.myList.indexOf(item.content_id) >= 0 ? "✓ In My List" : "+ My List";
+    });
+    actions.append(info, add);
+    text.appendChild(actions);
     hero.appendChild(text);
-    hero.addEventListener("click", function () { openDetails(item.content_id); });
     container.appendChild(hero);
   }
 
@@ -616,10 +672,10 @@
       var data = (await apiGet("/home")).data;
       container.replaceChildren();
       if (data.hero) renderHero(container, data.hero);
-      data.rows.forEach(function (row) {
-        if (!row.items.length) return;
-        sectionHeading(container, row.title, row.hint);
-        grid(container, row.items);
+      data.rows.forEach(function (section) {
+        if (!section.items.length) return;
+        sectionHeading(container, section.title, section.hint);
+        row(container, section.items);
       });
     } catch (error) {
       container.replaceChildren();
@@ -725,8 +781,8 @@
       renderShuffle();
     });
 
-    loadMoviesPage();
-    loadSeriesPage();
+    setupBrowse("movies");
+    setupBrowse("tv");
 
     var deepLink = window.location.pathname.match(/^\/title\/([^/]+)$/);
     if (deepLink) openDetails(decodeURIComponent(deepLink[1]), false);

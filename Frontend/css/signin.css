@@ -1,15 +1,22 @@
-*{margin:0;padding:0;box-sizing:border-box}
-body{background:#000;color:#f0f8ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color-scheme:dark}
-header{border-bottom:1px solid #2a2a2a;padding:14px 20px}
-header img{width:200px;display:block}
-main{width:min(400px,calc(100vw - 32px));margin:clamp(40px,10vh,100px) auto 0;padding-bottom:48px}
-h1{font-size:clamp(1.6rem,4vw,2rem);margin-bottom:8px;line-height:1.2}
-p{color:#beb6b6;margin-bottom:16px;line-height:1.5}
-form{display:grid;gap:12px}
-input,button{width:100%;min-height:56px;border-radius:12px;font:inherit}
-input{padding:6px 12px;background:#1c1516;color:#f0f8ff;border:1px solid #404040}
-button{background:#d4574e;color:#fff;border:0;font-weight:800;font-size:large;cursor:pointer}
-button:disabled{opacity:.6}
-#error{color:#ff8a80;min-height:24px;margin-top:10px}
-a{color:#f0f8ff;display:inline-flex;align-items:center;min-height:44px}
-:focus-visible{outline:2px solid #ff8a65;outline-offset:3px}
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  min-height: 100vh; color: #f4f4f7; color-scheme: dark;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: radial-gradient(900px 500px at 20% 0%, #3a1722 0%, transparent 60%), radial-gradient(700px 500px at 90% 100%, #3a2417 0%, transparent 60%), #0b0b10;
+  display: flex; flex-direction: column;
+}
+header { padding: 16px 24px; } header img { width: 170px; display: block; }
+main { margin: auto; width: min(420px, calc(100vw - 32px)); padding: 32px 28px; border-radius: 22px; background: rgba(21,21,28,.85); border: 1px solid #2a2a36; box-shadow: 0 30px 80px rgba(0,0,0,.5); backdrop-filter: blur(10px); }
+h1 { font-size: 1.7rem; letter-spacing: -.02em; margin-bottom: 8px; line-height: 1.2; }
+p { color: #a3a3b2; margin-bottom: 20px; line-height: 1.5; font-size: 15px; }
+form { display: grid; gap: 12px; }
+label { font-size: 13px; color: #c4c4d0; }
+input, button { width: 100%; min-height: 52px; border-radius: 12px; font: inherit; }
+input { padding: 6px 14px; background: #101016; color: #fff; border: 1px solid #34344a; }
+input:focus { border-color: #ff8a65; outline: none; }
+button { background: linear-gradient(135deg, #ff5a5f, #ff8a65); color: #fff; border: 0; font-weight: 800; font-size: 16px; cursor: pointer; transition: filter .15s, transform .1s; }
+button:hover { filter: brightness(1.08); } button:active { transform: scale(.99); } button:disabled { opacity: .6; }
+#error { color: #ff9a92; min-height: 22px; margin: 12px 0 0; font-size: 14px; }
+.links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
+a { color: #ffc085; display: inline-flex; align-items: center; min-height: 44px; font-size: 14px; }
+:focus-visible { outline: 2px solid #ff8a65; outline-offset: 3px; }
