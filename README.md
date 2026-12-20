@@ -297,6 +297,7 @@ Every response uses the envelope `{ "success": bool, "data": ..., "meta": {...},
 
 | Endpoint | Description |
 |---|---|
+| `GET /healthz` | minimal `200`/`503` probe for uptime monitors (`GET` or `HEAD`) |
 | `GET /api/health` | status, movie/series counts, model status, safe config summary |
 | `GET /api/movies` | paginated **movie-only** catalogue with filters and sorting |
 | `GET /api/movies/<movie_id>` | full movie detail (legacy numeric IDs) |

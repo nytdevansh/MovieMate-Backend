@@ -215,6 +215,14 @@ def test_frontend_uses_paths_relative_to_api_base():
         assert path in source
 
 
+def test_healthz_probe_for_uptime_monitors(client):
+    for method in (client.get, client.head):
+        response = method("/healthz")
+        assert response.status_code == 200
+        assert response.headers["Cache-Control"] == "no-store"
+    assert client.get("/healthz").get_json() == {"status": "ok"}
+
+
 def test_missing_model_degrades_without_crashing(
     tmp_path: Path, synthetic_csv: Path, poster_dirs: list[Path]
 ):
@@ -239,3 +247,6 @@ def test_missing_model_degrades_without_crashing(
     assert response.status_code == 503
     assert response.get_json()["error"]["code"] == "MODEL_UNAVAILABLE"
     assert test_client.get("/api/movies?per_page=2").status_code == 200
+    probe = test_client.get("/healthz")
+    assert probe.status_code == 503
+    assert probe.get_json() == {"status": "degraded"}

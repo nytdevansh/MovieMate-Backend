@@ -75,6 +75,7 @@ All paths â€” `/`, `/api`, `/css`, `/js`, `/media`, `/title` and `/admin.html` â
 ## 5. Health checks and degraded mode
 
 - Liveness/readiness: `GET /api/health`.
+- Uptime monitors (UptimeRobot etc.): `GET` or `HEAD /healthz`. Use an "HTTP(s)" monitor with a 5-minute interval; it returns `503` when the model is not loaded. On Render's free plan these pings also keep the service from idling.
 - Healthy when `data.status == "ok"` and `data.model_loaded == true`.
 - With the default strict startup, an unhealthy app will not boot, which is the desired production behaviour.
 - If someone explicitly sets `REQUIRE_MODEL_AT_STARTUP=false`, the app boots degraded: catalogue, search, filters, posters, and trending keep working, while recommendations return `503 MODEL_UNAVAILABLE` with the validation reason in `error.details.reason`. Never leave this setting on in production without alerting.

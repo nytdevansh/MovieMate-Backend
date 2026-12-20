@@ -39,6 +39,10 @@ Generic title routes accept an explicit `content_id` path segment: `movie-<tmdb_
 
 ---
 
+## `GET /healthz` (uptime monitors)
+
+A minimal probe for services such as UptimeRobot. It accepts `GET` and `HEAD`, is never cached, and returns `200 {"status":"ok"}` when the catalogue and model are loaded or `503 {"status":"degraded"}` when they are not. It reveals no counts, paths or settings. It sits outside the JSON envelope on purpose.
+
 ## `GET /api/health`
 
 Reports readiness without exposing paths or secrets. Useful as a container/load-balancer health check.
