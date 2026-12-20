@@ -177,6 +177,61 @@ class MovieRepository:
         """Every title with a flag saying whether it is hidden."""
         return [(r, False) for r in self.records] + [(r, True) for r in self._hidden.values()]
 
+    def hidden_gems(self, limit: int) -> list[dict[str, Any]]:
+        """Well liked movies that not many people have rated yet."""
+        records = [
+            r for r in self.records
+            if r.get("media_type") == "movie"
+            and self._number(r.get("vote_average")) >= 7.3
+            and 100 <= self._number(r.get("vote_count")) <= 1500
+        ]
+        records.sort(key=self._sort_key("rating_desc"))
+        return records[:limit]
+
+    def quick_watches(self, limit: int) -> list[dict[str, Any]]:
+        """Short, decently rated movies, most popular first."""
+        records = [
+            r for r in self.records
+            if r.get("media_type") == "movie"
+            and 0 < self._number(r.get("runtime_minutes")) <= 95
+            and self._number(r.get("vote_average")) >= 6.3
+            and self._number(r.get("vote_count")) >= 50
+        ]
+        records.sort(key=self._sort_key("popularity_desc"))
+        return records[:limit]
+
+    def genre_summary(self, limit: int, skip: tuple[str, ...] = ("TV Movie",)) -> list[tuple[str, int, dict[str, Any]]]:
+        """(genre, title count, cover title) for the biggest genres.
+
+        Each genre gets its most popular title that no earlier genre has used,
+        so the tiles do not all show the same picture.
+        """
+        counts: dict[str, int] = {}
+        popular: dict[str, list[dict[str, Any]]] = {}
+        for record in sorted(self.records, key=lambda r: -self._number(r.get("popularity"))):
+            for genre in split_list(record.get("genres")):
+                if genre in skip:
+                    continue
+                counts[genre] = counts.get(genre, 0) + 1
+                if len(popular.setdefault(genre, [])) < 40:
+                    popular[genre].append(record)
+        ranked = sorted(counts, key=lambda name: (-counts[name], name))[:limit]
+        used: set[int] = set()
+        summary = []
+        for name in ranked:
+            cover = next((r for r in popular[name] if id(r) not in used), popular[name][0])
+            used.add(id(cover))
+            summary.append((name, counts[name], cover))
+        return summary
+
+    def language_summary(self, limit: int) -> list[tuple[str, int]]:
+        counts: dict[str, int] = {}
+        for record in self.records:
+            code = str(record.get("original_language") or "")
+            if code:
+                counts[code] = counts.get(code, 0) + 1
+        return sorted(counts.items(), key=lambda item: (-item[1], item[0]))[:limit]
+
     def top_rated(self, limit: int, min_votes: int) -> list[dict[str, Any]]:
         """Best rated titles with enough votes for the rating to mean something."""
         records = [

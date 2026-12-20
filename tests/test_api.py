@@ -151,6 +151,10 @@ def test_sign_in_profile(client):
 def test_home_and_overview_reflect_activity(client):
     first = payload(client.get("/api/home"))["data"]
     assert first["hero"]
+    assert first["categories"] and {"name", "count", "image"} <= set(first["categories"][0])
+    assert first["categories"][0]["name"] == "Drama"
+    assert first["languages"][0]["code"] == "en"
+    assert [row["title"] for row in first["rows"]][-2:] == ["Hidden gems", "Under 95 minutes"]
     assert "Recommended for you" not in [row["title"] for row in first["rows"]]
 
     client.post("/api/feedback", json={"content_id": "movie-2", "event": "save"})

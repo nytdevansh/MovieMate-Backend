@@ -129,7 +129,7 @@ def test_generic_apis_and_runtime_enhancement(
 
     root = client.get("/")
     assert root.status_code == 200
-    assert "Welcome to MovieMate" in root.get_data(as_text=True)
+    assert "We use your email only to remember this browser" in root.get_data(as_text=True)
     assert client.get("/app").status_code == 404
     assert client.get("/app/").status_code == 404
 

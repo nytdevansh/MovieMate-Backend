@@ -159,9 +159,6 @@
     card.setAttribute("aria-label", "Open details for " + (item.title || "title"));
     var poster = posterImage(item.poster_url, (item.title || "Title") + " poster");
     card.appendChild(poster);
-    if (typeof item.rating === "number" && item.rating > 0) {
-      card.appendChild(element("span", "mm-rating", "★ " + item.rating.toFixed(1)));
-    }
     var title = element("strong", "mm-card-title", item.title || "Untitled");
     var meta = element("span", "mm-card-meta", metaLine(item, extra));
     card.append(title, meta, addToMyListButton(item.content_id));
@@ -382,7 +379,7 @@
     var hero = element("div", "mm-hero");
     hero.appendChild(posterImage(payload.backdrop_url || payload.poster_url, payload.title + " backdrop"));
     var heroContent = element("div", "mm-hero-content");
-    heroContent.appendChild(element("span", "mm-badge", payload.media_type === "tv" ? "SERIES" : "MOVIE"));
+    heroContent.appendChild(element("span", "mm-kind", payload.media_type === "tv" ? "Series" : "Movie"));
     var heading = element("h2", "", payload.title || "Untitled");
     heading.id = "mm-detail-title";
     heroContent.appendChild(heading);
@@ -509,31 +506,47 @@
     }
   }
 
+  var LANGUAGE_NAMES = {
+    en: "English", hi: "Hindi", ja: "Japanese", ko: "Korean", fr: "French", es: "Spanish", zh: "Chinese",
+    de: "German", pt: "Portuguese", it: "Italian", ta: "Tamil", te: "Telugu", ml: "Malayalam", tl: "Filipino",
+    tr: "Turkish", ru: "Russian", th: "Thai", id: "Indonesian", sv: "Swedish", pl: "Polish"
+  };
+  function languageName(code) { return LANGUAGE_NAMES[code] || code.toUpperCase(); }
+
   var browse = {
     movies: { id: "page-movies", path: "/movies", noun: "movies" },
     tv: { id: "page-tv", path: "/series", noun: "series" }
   };
   var genreList = null;
+  var languageList = [];
 
   async function setupBrowse(kind) {
     var cfg = browse[kind];
     var container = document.getElementById(cfg.id);
     if (!container) return;
     if (!genreList) {
-      try { genreList = (await apiGet("/filters")).data.genres; } catch (error) { genreList = []; }
+      try {
+        var filters = (await apiGet("/filters")).data;
+        genreList = filters.genres;
+        languageList = filters.languages;
+      } catch (error) { genreList = []; languageList = []; }
     }
     var bar = element("div", "mm-filters");
     var genre = element("select");
     genre.setAttribute("aria-label", "Filter by genre");
     genre.appendChild(new Option("All genres", ""));
     genreList.forEach(function (name) { genre.appendChild(new Option(name, name)); });
+    var language = element("select");
+    language.setAttribute("aria-label", "Filter by language");
+    language.appendChild(new Option("All languages", ""));
+    languageList.forEach(function (code) { language.appendChild(new Option(languageName(code), code)); });
     var sort = element("select");
     sort.setAttribute("aria-label", "Sort order");
     [["popularity_desc", "Most popular"], ["release_date_desc", "Newest"], ["title_asc", "A to Z"]].forEach(function (pair) {
       sort.appendChild(new Option(pair[1], pair[0]));
     });
     var count = element("span", "mm-hint");
-    bar.append(genre, sort, count);
+    bar.append(genre, language, sort, count);
     var results = element("div", "mm-results");
     var more = element("button", "mm-action", "Load more");
     more.type = "button";
@@ -544,7 +557,8 @@
       var mine = ++ticket;
       if (reset) { page = 1; results.replaceChildren(loadingText("Loading " + cfg.noun + "…", true)); }
       var query = "?page=" + page + "&per_page=" + PAGE_SIZE + "&sort=" + sort.value +
-        (genre.value ? "&genre=" + encodeURIComponent(genre.value) : "");
+        (genre.value ? "&genre=" + encodeURIComponent(genre.value) : "") +
+        (language.value ? "&language=" + encodeURIComponent(language.value) : "");
       try {
         var response = await apiGet(cfg.path + query);
         if (mine !== ticket) return;
@@ -558,7 +572,14 @@
         if (mine === ticket) results.replaceChildren(element("p", "mm-message", "Could not load " + cfg.noun + ": " + error.message));
       }
     }
+    cfg.apply = function (choice) {
+      genre.value = choice.genre || "";
+      language.value = choice.language || "";
+      sort.value = "popularity_desc";
+      load(true);
+    };
     genre.addEventListener("change", function () { load(true); });
+    language.addEventListener("change", function () { load(true); });
     sort.addEventListener("change", function () { load(true); });
     more.addEventListener("click", function () { page += 1; load(false); });
     load(true);
@@ -640,7 +661,7 @@
     hero.appendChild(posterImage(item.backdrop_url || item.poster_url, ""));
     var text = element("div", "home-hero-text");
     text.append(
-      element("span", "mm-badge", "TRENDING NOW"),
+      element("span", "home-hero-label", "Most popular right now"),
       element("h2", "", item.title),
       element("p", "mm-detail-meta", metaLine(item)),
       element("p", "home-hero-blurb", item.short_description || "")
@@ -664,6 +685,45 @@
     container.appendChild(hero);
   }
 
+  function showBrowse(kind, choice) {
+    var nav = document.querySelector('button.nav-item[data-target="' + browse[kind].id + '"]');
+    if (nav) nav.click();
+    if (browse[kind].apply) browse[kind].apply(choice);
+    window.scrollTo({ top: 0 });
+  }
+
+  function renderCategories(container, categories) {
+    if (!categories.length) return;
+    sectionHeading(container, "Browse by category", "opens the full list");
+    var grid = element("div", "cat-grid");
+    categories.forEach(function (category) {
+      var tile = element("button", "cat-tile");
+      tile.type = "button";
+      tile.appendChild(posterImage(category.image, ""));
+      tile.append(
+        element("span", "cat-name", category.name),
+        element("span", "cat-count", category.count.toLocaleString() + " titles")
+      );
+      tile.addEventListener("click", function () { showBrowse("movies", { genre: category.name }); });
+      grid.appendChild(tile);
+    });
+    container.appendChild(grid);
+  }
+
+  function renderLanguages(container, languages) {
+    if (!languages.length) return;
+    sectionHeading(container, "Browse by language", "movies");
+    var list = element("div", "chip-row");
+    languages.forEach(function (item) {
+      var chip = element("button", "chip", item.name);
+      chip.type = "button";
+      chip.appendChild(element("span", "", item.count.toLocaleString()));
+      chip.addEventListener("click", function () { showBrowse("movies", { language: item.code }); });
+      list.appendChild(chip);
+    });
+    container.appendChild(list);
+  }
+
   async function loadHome() {
     var container = document.getElementById("page-home");
     var loading = loadingText("Loading your home page…", true);
@@ -676,7 +736,9 @@
         if (!section.items.length) return;
         sectionHeading(container, section.title, section.hint);
         row(container, section.items);
+        if (section.title === "Trending movies") renderCategories(container, data.categories || []);
       });
+      renderLanguages(container, data.languages || []);
     } catch (error) {
       container.replaceChildren();
       stateMessage(container, "Could not load the home page: " + error.message);

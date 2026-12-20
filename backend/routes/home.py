@@ -12,6 +12,12 @@ from backend.utils.validators import validate_no_unknown
 bp = Blueprint("home", __name__)
 
 ROW_SIZE = 12
+LANGUAGE_NAMES = {
+    "en": "English", "hi": "Hindi", "ja": "Japanese", "ko": "Korean", "fr": "French",
+    "es": "Spanish", "zh": "Chinese", "de": "German", "pt": "Portuguese", "it": "Italian",
+    "ta": "Tamil", "te": "Telugu", "ml": "Malayalam", "tl": "Filipino", "tr": "Turkish",
+    "ru": "Russian", "th": "Thai", "id": "Indonesian", "sv": "Swedish", "pl": "Polish",
+}
 TOP_RATED_MIN_VOTES = 200
 
 
@@ -56,5 +62,34 @@ def home():
         "items": cards(repository.top_rated(ROW_SIZE, TOP_RATED_MIN_VOTES)),
     })
 
-    response, status = ok({"hero": movies[0] if movies else None, "rows": rows})
+    rows.append({
+        "title": "Hidden gems",
+        "hint": "well rated, not widely seen",
+        "items": cards(repository.hidden_gems(ROW_SIZE)),
+    })
+    rows.append({
+        "title": "Under 95 minutes",
+        "hint": "short and worth it",
+        "items": cards(repository.quick_watches(ROW_SIZE)),
+    })
+
+    categories = []
+    for name, count, record in repository.genre_summary(12):
+        card = serialize_movie(record, posters)
+        categories.append({
+            "name": name,
+            "count": count,
+            "image": card["backdrop_url"] or card["poster_url"],
+        })
+    languages = [
+        {"code": code, "name": LANGUAGE_NAMES.get(code, code.upper()), "count": count}
+        for code, count in repository.language_summary(10)
+    ]
+
+    response, status = ok({
+        "hero": movies[0] if movies else None,
+        "rows": rows,
+        "categories": categories,
+        "languages": languages,
+    })
     return attach_session_cookie(response, session_id, created), status

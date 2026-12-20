@@ -487,7 +487,7 @@ Images are served with correct MIME type, conditional `ETag`/`Last-Modified` sup
 
 | Route | Behaviour |
 |---|---|
-| `GET /api/home` | `{hero, rows[]}` for the dashboard; adds a recommendation row once the session has a positive signal |
+| `GET /api/home` | `{hero, rows[], categories[], languages[]}` for the dashboard. Rows: recommended (once the session has a positive signal), trending movies, binge watch, top rated, hidden gems, under 95 minutes. `categories` are the 12 biggest genres with a count and cover image; `languages` the 10 biggest with counts |
 | `GET /api/session` | `{email}` or `null` |
 | `POST /api/session` | Body `{"email": "..."}`; stores it in a signed cookie. Not authentication |
 | `DELETE /api/session` | Signs out |
